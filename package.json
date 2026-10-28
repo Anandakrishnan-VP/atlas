@@ -1,6 +1,12 @@
 {
+  "name": "atlas",
+  "scripts": {
+    "dev": "tsx frontend/server.ts",
+    "start": "tsx frontend/server.ts"
+  },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0"
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "playwright": "^1.64.0"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",

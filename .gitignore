@@ -43,6 +43,9 @@ wheels/
 .env.production.local
 *.pem
 *.key
+config/gmail_credentials.json
+sandbox_tmp/
+data/
 
 # IDEs & Editors
 .vscode/

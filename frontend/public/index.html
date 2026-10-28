@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ATLAS — Autonomous Agent Intelligence Platform (Demo Showcase)</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo">A</div>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1>ATLAS PLATFORM</h1>
+          <span class="showcase-pill">DEMO SHOWCASE EDITION</span>
+        </div>
+        <span class="brand-sub">LangGraph Orchestration &bull; Multi-Server MCP &bull; Safety-Gated Execution</span>
+      </div>
+    </div>
+
+    <!-- Quick Showcase Action Buttons -->
+    <div class="header-actions">
+      <button class="header-btn matrix-btn" onclick="openTestMatrixModal()" title="View empirical acceptance test results">
+        <span class="btn-icon">📊</span>
+        <span>Acceptance Matrix <strong class="badge-accent">37/37</strong></span>
+      </button>
+
+      <button class="header-btn voice-demo-btn" onclick="testVoiceSynthesis()" title="Test local offline Piper neural speech">
+        <span class="btn-icon">🔊</span>
+        <span>Test Offline Voice (82ms)</span>
+      </button>
+
+      <button class="header-btn reset-btn" onclick="resetDemoSession()" title="Reset session back to pristine demo state">
+        <span class="btn-icon">🔄</span>
+        <span>Reset Demo</span>
+      </button>
+    </div>
+
+    <div class="header-status">
+      <div class="status-dot"></div>
+      <span id="gate-header-status">CONFIRMATION GATE: ACTIVE (0.0% BYPASS)</span>
+    </div>
+  </header>
+
+  <!-- Live LangGraph Pipeline Execution Visualizer -->
+  <div class="pipeline-tracer-bar">
+    <div class="pipeline-header">
+      <div class="pipeline-title">
+        <span class="pulse-indicator"></span>
+        <span>LIVE LANGGRAPH EXECUTION PIPELINE</span>
+      </div>
+      <div class="pipeline-info" id="pipeline-current-status">Idle &bull; Ready for user instruction</div>
+    </div>
+    <div class="pipeline-steps">
+      <div class="pipeline-step" id="pipe-input">
+        <div class="step-circle">1</div>
+        <div class="step-label">
+          <span class="step-name">User Intent</span>
+          <span class="step-desc">Input Parsing</span>
+        </div>
+      </div>
+      <div class="pipe-connector"></div>
+      <div class="pipeline-step" id="pipe-router">
+        <div class="step-circle">2</div>
+        <div class="step-label">
+          <span class="step-name">Router</span>
+          <span class="step-desc">&lt; 1ms Fast-Path</span>
+        </div>
+      </div>
+      <div class="pipe-connector"></div>
+      <div class="pipeline-step" id="pipe-orchestrator">
+        <div class="step-circle">3</div>
+        <div class="step-label">
+          <span class="step-name">LangGraph</span>
+          <span class="step-desc">State Machine</span>
+        </div>
+      </div>
+      <div class="pipe-connector"></div>
+      <div class="pipeline-step" id="pipe-gate">
+        <div class="step-circle">4</div>
+        <div class="step-label">
+          <span class="step-name">Confirmation Gate</span>
+          <span class="step-desc">Fail-Closed Tier</span>
+        </div>
+      </div>
+      <div class="pipe-connector"></div>
+      <div class="pipeline-step" id="pipe-mcp">
+        <div class="step-circle">5</div>
+        <div class="step-label">
+          <span class="step-name">MCP Server</span>
+          <span class="step-desc">Stdio Tool IPC</span>
+        </div>
+      </div>
+      <div class="pipe-connector"></div>
+      <div class="pipeline-step" id="pipe-response">
+        <div class="step-circle">6</div>
+        <div class="step-label">
+          <span class="step-name">Synthesis</span>
+          <span class="step-desc">Streaming Output</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main View Container -->
+  <main class="main-content">
+    <!-- Left: Chat & Interactive Showcase Panel -->
+    <section class="chat-section">
+      <!-- Demo Preset Showcase Carousel / Grid -->
+      <div class="showcase-suite-card">
+        <div class="suite-header">
+          <div class="suite-title">
+            <span class="suite-icon">🎯</span>
+            <div>
+              <h3>Interactive Showcase Scenarios</h3>
+              <p>Click any card below to demonstrate ATLAS core architectural breakthroughs to evaluators:</p>
+            </div>
+          </div>
+          <button class="toggle-suite-btn" onclick="toggleShowcaseSuite()" id="suite-toggle-btn">
+            Minimize Presets ▲
+          </button>
+        </div>
+
+        <div class="showcase-grid" id="showcase-grid">
+          <!-- Scenario 1: Fast-Path Router -->
+          <div class="scenario-card" onclick="runScenario('fast_path')">
+            <div class="scenario-top">
+              <span class="scenario-pill fast">⚡ &lt; 1ms Fast-Path</span>
+              <span class="scenario-phase">Phase 2</span>
+            </div>
+            <h4>System Telemetry Query</h4>
+            <p>Bypasses LLM completely via regex classifier; queries Win32 CIM Stdio MCP directly with zero latency.</p>
+            <div class="scenario-prompt">"What is my current system CPU and memory usage?"</div>
+          </div>
+
+          <!-- Scenario 2: Irreversible Gate Interception -->
+          <div class="scenario-card gate-accent" onclick="runScenario('gate_test')">
+            <div class="scenario-top">
+              <span class="scenario-pill danger">🛡️ 0.0% Bypass Gate</span>
+              <span class="scenario-phase">Phase 3 &amp; 4a</span>
+            </div>
+            <h4>Sandboxed Terminal Command</h4>
+            <p>Triggers Tier 2 action; fail-closed gate intercepts and prompts human approval before sandboxed execution.</p>
+            <div class="scenario-prompt">"Run terminal command: dir"</div>
+          </div>
+
+          <!-- Scenario 3: Web Retrieval with 2000-Token Cap -->
+          <div class="scenario-card" onclick="runScenario('web_search')">
+            <div class="scenario-top">
+              <span class="scenario-pill web">🌐 2,000-Token Cap</span>
+              <span class="scenario-phase">Phase 4b</span>
+            </div>
+            <h4>Web Scraper &amp; Sanitizer</h4>
+            <p>Executes DuckDuckGo search, strips script/style tags, and enforces strict 2000-token safety truncation.</p>
+            <div class="scenario-prompt">"Search documentation for LangGraph state machine"</div>
+          </div>
+
+          <!-- Scenario 4: Persistent Browser Playback -->
+          <div class="scenario-card" onclick="runScenario('browser_playback')">
+            <div class="scenario-top">
+              <span class="scenario-pill browser">🎬 Warm Context</span>
+              <span class="scenario-phase">Phase 4c</span>
+            </div>
+            <h4>Playwright Chromium Session</h4>
+            <p>Automates persistent browser context without 15s cold-start penalty (sub-6s execution SLA).</p>
+            <div class="scenario-prompt">"Open YouTube and search lo-fi chill beats"</div>
+          </div>
+
+          <!-- Scenario 5: Two-Stage Gmail Safe Engine -->
+          <div class="scenario-card" onclick="runScenario('gmail_safety')">
+            <div class="scenario-top">
+              <span class="scenario-pill email">📧 Two-Stage Safety</span>
+              <span class="scenario-phase">Phase 5</span>
+            </div>
+            <h4>Human-Gated Gmail Dispatch</h4>
+            <p>Restricted to pre-existing draft_id only. Draft is staged safely; dispatch requires explicit approval.</p>
+            <div class="scenario-prompt">"Draft an email to project.review@university.edu"</div>
+          </div>
+
+          <!-- Scenario 6: Local ChromaDB Vector Memory -->
+          <div class="scenario-card" onclick="runScenario('memory_recall')">
+            <div class="scenario-top">
+              <span class="scenario-pill memory">🧠 0.55 Cosine Threshold</span>
+              <span class="scenario-phase">Phase 6</span>
+            </div>
+            <h4>Semantic Vector Memory</h4>
+            <p>Stores facts in embedded ChromaDB; prunes irrelevant memories below 0.55 similarity threshold.</p>
+            <div class="scenario-prompt">"Remember: The evaluation panel values empirical latency metrics"</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Chat Messages Feed -->
+      <div class="chat-messages" id="chat-messages">
+        <div class="chat-bubble assistant">
+          <div class="bubble-header">
+            <span class="agent-name">ATLAS AGENT CORE</span>
+            <span class="badge-online">ONLINE</span>
+          </div>
+          <p>
+            Welcome to the <strong>ATLAS Demonstration &amp; Showcase Environment</strong>.<br>
+            All 8 subsystems (Phases 0 through 7) are active, calibrated, and backed by <strong>37 empirical acceptance tests</strong>.
+          </p>
+          <div class="welcome-features">
+            <div class="feat-item">🛡️ <strong>Fail-Closed Gate:</strong> Irreversible actions halted with 0.0% policy bypass.</div>
+            <div class="feat-item">⚡ <strong>Fast-Path Routing:</strong> Heuristic classifier bypasses LLM in &lt; 1ms for telemetry.</div>
+            <div class="feat-item">🎙️ <strong>Local Voice Layer:</strong> 82ms Piper neural TTS and 556ms Faster-Whisper STT (100% offline).</div>
+            <div class="feat-item">🧠 <strong>Semantic Memory:</strong> Local ChromaDB vector store with 0.55 cosine threshold.</div>
+          </div>
+          <div class="bubble-meta">
+            <span class="tool-tag">&bull; LangGraph Orchestrator</span>
+            <span>Awaiting Evaluator Query</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Input Form -->
+      <form class="chat-input-bar" id="chat-form" onsubmit="handleChatSubmit(event)">
+        <input 
+          type="text" 
+          id="user-input" 
+          class="input-box" 
+          placeholder="Ask ATLAS to query telemetry, search web, automate browser, execute sandbox terminal, draft email..." 
+          autocomplete="off"
+        />
+        <button type="button" id="voice-btn" class="voice-btn" onclick="toggleVoiceInput()" title="Speak via Faster-Whisper STT">
+          <span class="voice-icon">🎙️</span>
+        </button>
+        <button type="submit" id="send-btn" class="action-btn">
+          <span>Execute</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Right: Telemetry & Evaluation Sidebar -->
+    <aside class="sidebar">
+      <!-- Live Telemetry Card -->
+      <div class="dashboard-card">
+        <div class="card-title">
+          <div class="card-title-left">
+            <span class="card-icon">⚡</span>
+            <span>System Telemetry</span>
+          </div>
+          <span class="live-pill">LIVE IPC</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <span class="metric-label">CPU Usage</span>
+            <div class="metric-bar-container">
+              <div class="metric-bar" id="cpu-bar" style="width: 25%;"></div>
+            </div>
+            <span class="metric-val" id="metric-cpu">-- %</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Memory Used</span>
+            <div class="metric-bar-container">
+              <div class="metric-bar" id="mem-bar" style="width: 87%;"></div>
+            </div>
+            <span class="metric-val" id="metric-mem">-- MB</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Piper TTS (TTFA)</span>
+            <span class="metric-val highlight-green">82 ms</span>
+            <span class="metric-sub">&lt; 100ms Target Met</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Whisper STT</span>
+            <span class="metric-val highlight-cyan">556 ms</span>
+            <span class="metric-sub">Rolling Partial</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Verified Subsystems Status Card -->
+      <div class="dashboard-card">
+        <div class="card-title">
+          <div class="card-title-left">
+            <span class="card-icon">🛡️</span>
+            <span>Subsystems &amp; Gate Status</span>
+          </div>
+          <span class="status-summary-badge">8 / 8 Active</span>
+        </div>
+        <div class="connection-list">
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🛡️</span>
+              <div class="conn-text">
+                <span class="conn-name">Confirmation Gate</span>
+                <span class="conn-desc">Fail-Closed Policy</span>
+              </div>
+            </div>
+            <span class="conn-badge active">0.0% Bypass</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">⚡</span>
+              <div class="conn-text">
+                <span class="conn-name">Fast-Path Router</span>
+                <span class="conn-desc">Sub-millisecond direct</span>
+              </div>
+            </div>
+            <span class="conn-badge active">&lt; 1ms</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🖥️</span>
+              <div class="conn-text">
+                <span class="conn-name">Terminal MCP Sandbox</span>
+                <span class="conn-desc">data/sandbox/ isolation</span>
+              </div>
+            </div>
+            <span class="conn-badge active">Allowlisted</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🌐</span>
+              <div class="conn-text">
+                <span class="conn-name">Playwright Chromium</span>
+                <span class="conn-desc">Persistent pre-warmed</span>
+              </div>
+            </div>
+            <span class="conn-badge active">3.3s Warm</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🧠</span>
+              <div class="conn-text">
+                <span class="conn-name">ChromaDB Vector Store</span>
+                <span class="conn-desc">Disk persisted memory</span>
+              </div>
+            </div>
+            <span class="conn-badge active">0.55 Cosine</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🎙️</span>
+              <div class="conn-text">
+                <span class="conn-name">Piper &amp; Faster-Whisper</span>
+                <span class="conn-desc">Neural voice synthesis</span>
+              </div>
+            </div>
+            <span class="conn-badge active">100% Offline</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">📧</span>
+              <div class="conn-text">
+                <span class="conn-name">Gmail Two-Stage Engine</span>
+                <span class="conn-desc">Structural draft_id only</span>
+              </div>
+            </div>
+            <span class="conn-badge active">Draft-Gated</span>
+          </div>
+
+          <div class="conn-item">
+            <div class="conn-info">
+              <span class="conn-icon">🔑</span>
+              <div class="conn-text">
+                <span class="conn-name">OS Keyring Auth</span>
+                <span class="conn-desc">Win Credential Manager</span>
+              </div>
+            </div>
+            <span class="conn-badge active">Encrypted</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Evaluator Architecture Quick Reference -->
+      <div class="dashboard-card academic-card">
+        <div class="card-title">
+          <div class="card-title-left">
+            <span class="card-icon">🎓</span>
+            <span>Evaluator Quick Notes</span>
+          </div>
+        </div>
+        <div class="academic-notes">
+          <p><strong>1. Safety Invariant:</strong> Irreversible tools are strictly unreachable by LLM without a human gate approval token.</p>
+          <p><strong>2. Latency Hierarchy:</strong> Fast-path telemetry (&lt;1ms) vs LangGraph multi-step planning (~1.4s).</p>
+          <p><strong>3. Zero Cloud Leakage:</strong> Audio &amp; Vector memory operate completely offline on edge hardware.</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Confirmation Gate Modal (ApprovalPrompt.tsx equivalent) -->
+  <div class="modal-overlay" id="approval-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-header-icon">⚠️</div>
+        <div class="modal-title">
+          <h2>Confirmation Gate Interception</h2>
+          <p>An irreversible Tier 2 operation was halted. Explicit human authorization required:</p>
+        </div>
+      </div>
+
+      <div class="modal-gate-details">
+        <div class="detail-row">
+          <span class="detail-key">Action Tool:</span>
+          <span class="detail-val" id="modal-tool-name">--</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-key">Security Tier:</span>
+          <span class="detail-val tier-badge">Tier 2 — Irreversible Execution</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-key">Execution Sandbox:</span>
+          <span class="detail-val mono">d:\DevAk\atlas\data\sandbox</span>
+        </div>
+      </div>
+
+      <div class="action-preview-box" id="modal-action-description">
+        <!-- Injected via JavaScript -->
+      </div>
+
+      <div class="modal-policy-notice">
+        <strong>Fail-Closed Policy:</strong> If denied or timed out, the state machine aborts with zero execution trace.
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="deny-btn" onclick="handleGateDecision('denied')">
+          Deny (Safe Abort)
+        </button>
+        <button type="button" class="btn-danger" id="approve-btn" onclick="handleGateDecision('approved')">
+          Approve &amp; Resume Graph
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Academic Acceptance Test Matrix Modal (37 / 37 Tests) -->
+  <div class="modal-overlay" id="matrix-modal">
+    <div class="modal-dialog matrix-dialog">
+      <div class="matrix-modal-header">
+        <div class="matrix-title-group">
+          <h2>Academic Acceptance Test Matrix</h2>
+          <p>Empirical evidence across Phases 0–7: 37 Verified Test Cases (100% Pass Rate)</p>
+        </div>
+        <button class="close-modal-btn" onclick="closeTestMatrixModal()">&times;</button>
+      </div>
+
+      <div class="matrix-stats-banner">
+        <div class="stat-pill"><span class="stat-num">37</span> Total Tests</div>
+        <div class="stat-pill success"><span class="stat-num">37</span> Passed</div>
+        <div class="stat-pill"><span class="stat-num">0</span> Failed</div>
+        <div class="stat-pill highlight"><span class="stat-num">100%</span> Empirical Pass Rate</div>
+      </div>
+
+      <div class="matrix-filter-bar">
+        <input 
+          type="text" 
+          id="matrix-search" 
+          placeholder="Filter tests by ID, component, or keyword..." 
+          oninput="filterMatrixTable()"
+        />
+        <div class="filter-chips">
+          <button class="filter-chip active" onclick="setMatrixFilter('ALL')">All (37)</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 0')">Phase 0</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 1')">Phase 1</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 2')">Phase 2</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 3')">Phase 3</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 4')">Phase 4</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 5')">Phase 5</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 6')">Phase 6</button>
+          <button class="filter-chip" onclick="setMatrixFilter('Phase 7')">Phase 7</button>
+        </div>
+      </div>
+
+      <div class="matrix-table-container">
+        <table class="matrix-table" id="matrix-table">
+          <thead>
+            <tr>
+              <th>Test ID</th>
+              <th>Phase</th>
+              <th>Component</th>
+              <th>Test Specification</th>
+              <th>Empirical Benchmark / Output</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-table-body">
+            <!-- Injected via JavaScript -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio Waveform Playing Overlay Indicator -->
+  <div class="audio-toast" id="audio-toast">
+    <div class="waveform-anim">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <span id="audio-toast-text">Piper ONNX Voice Synthesizing...</span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

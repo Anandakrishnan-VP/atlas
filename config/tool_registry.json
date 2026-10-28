@@ -1,0 +1,38 @@
+{
+  "get_system_metrics": {
+    "risk": "read_only",
+    "timeout_ms": 3000
+  },
+  "execute_terminal_command": {
+    "risk": "irreversible",
+    "timeout_ms": 15000
+  },
+  "web_search": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
+  "web_fetch": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
+  "search_and_play_video": {
+    "risk": "reversible",
+    "timeout_ms": 15000
+  },
+  "draft_email": {
+    "risk": "reversible",
+    "timeout_ms": 10000
+  },
+  "send_email": {
+    "risk": "irreversible",
+    "timeout_ms": 10000
+  },
+  "store_memory": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "query_memory": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  }
+}

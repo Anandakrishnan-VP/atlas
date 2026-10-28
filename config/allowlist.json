@@ -1,0 +1,12 @@
+{
+  "commands": [
+    "git",
+    "npm",
+    "python3",
+    "python",
+    "ls",
+    "cat",
+    "pwd",
+    "echo"
+  ]
+}

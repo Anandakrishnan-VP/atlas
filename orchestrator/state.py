@@ -12,3 +12,6 @@ class AgentState(TypedDict):
     current_tool_call: Optional[Dict[str, Any]]
     retry_count: int
     last_error: Optional[Dict[str, Any]]
+    gate_result: Optional[Dict[str, Any]]
+    user_approval: Optional[Literal["approved", "denied"]]
+    current_draft: Optional[Dict[str, Any]]
