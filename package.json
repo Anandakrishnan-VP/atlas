@@ -20,6 +20,7 @@
     },
     "files": [
       "dist-electron/**/*",
+      "assets/**/*",
       "frontend/**/*",
       "orchestrator/**/*",
       "mcp_servers/**/*",
@@ -29,7 +30,11 @@
       "!data/**/*",
       "!sandbox_tmp/**/*"
     ],
+    "asarUnpack": [
+      "assets/brand/**/*"
+    ],
     "win": {
+      "icon": "assets/brand/ico/atlas-app.ico",
       "target": [
         "nsis",
         "portable"
@@ -38,12 +43,17 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "assets/brand/ico/atlas-app.ico",
+      "uninstallerIcon": "assets/brand/ico/atlas-app.ico",
+      "installerHeaderIcon": "assets/brand/ico/atlas-app.ico"
     },
     "mac": {
+      "icon": "assets/brand/png/atlas-icon-1024.png",
       "target": "dmg"
     },
     "linux": {
+      "icon": "assets/brand/png/atlas-icon-256.png",
       "target": "AppImage"
     }
   },

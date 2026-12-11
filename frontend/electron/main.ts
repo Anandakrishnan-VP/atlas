@@ -14,6 +14,7 @@ import {
   globalShortcut,
   ipcMain,
   nativeImage,
+  nativeTheme,
   shell,
 } from "electron";
 import { ChildProcess, spawn } from "child_process";
@@ -94,12 +95,64 @@ function startLocalServices(port: number): void {
   serverProc.stderr?.on("data", (d) => process.stderr.write(d));
 }
 
-function createTray(): void {
-  const img = nativeImage.createFromDataURL(
+function getBrandAsset(...segments: string[]): string | null {
+  const candidates = [
+    path.join(getAppRoot(), "assets", "brand", ...segments),
+    path.join(process.resourcesPath || "", "app.asar.unpacked", "assets", "brand", ...segments),
+    path.join(process.resourcesPath || "", "assets", "brand", ...segments),
+  ];
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function getAppWindowIcon(): Electron.NativeImage | string {
+  if (process.platform === "win32") {
+    const ico = getBrandAsset("ico", "atlas-app.ico");
+    if (ico) return ico;
+  }
+  const png256 = getBrandAsset("png", "atlas-icon-256.png");
+  if (png256) return nativeImage.createFromPath(png256);
+  return nativeImage.createFromDataURL(
     `data:image/svg+xml;base64,${Buffer.from(TRAY_SVG).toString("base64")}`
   );
-  tray = new Tray(img.resize({ width: 18, height: 18 }));
+}
+
+function getTrayIcon(): Electron.NativeImage | string {
+  const dark = nativeTheme.shouldUseDarkColors;
+  if (process.platform === "win32") {
+    const ico = getBrandAsset("ico", dark ? "atlas-tray-dark-mode.ico" : "atlas-tray-light-mode.ico");
+    if (ico) return ico;
+  }
+  if (process.platform === "darwin") {
+    const png16 = getBrandAsset("png", "atlas-tray-light-mode-16.png");
+    const png32 = getBrandAsset("png", "atlas-tray-light-mode-32.png");
+    if (png16 && png32) {
+      const img = nativeImage.createEmpty();
+      img.addRepresentation({ scaleFactor: 1.0, width: 16, height: 16, buffer: fs.readFileSync(png16) });
+      img.addRepresentation({ scaleFactor: 2.0, width: 32, height: 32, buffer: fs.readFileSync(png32) });
+      img.setTemplateImage(true);
+      return img;
+    }
+  }
+  const png24 = getBrandAsset("png", dark ? "atlas-tray-dark-mode-24.png" : "atlas-tray-light-mode-24.png");
+  if (png24) return nativeImage.createFromPath(png24);
+  return nativeImage.createFromDataURL(
+    `data:image/svg+xml;base64,${Buffer.from(TRAY_SVG).toString("base64")}`
+  );
+}
+
+function createTray(): void {
+  tray = new Tray(getTrayIcon());
   tray.setToolTip("ATLAS — Personal PC Assistant");
+  nativeTheme.on("updated", () => {
+    try {
+      tray?.setImage(getTrayIcon());
+    } catch {
+      // Ignore transient theme updates
+    }
+  });
   const menu = Menu.buildFromTemplate([
     {
       label: "Open ATLAS",
@@ -136,17 +189,13 @@ function createTray(): void {
 }
 
 function createWindow(): void {
-  const img = nativeImage.createFromDataURL(
-    `data:image/svg+xml;base64,${Buffer.from(TRAY_SVG).toString("base64")}`
-  );
-
   mainWindow = new BrowserWindow({
     width: 1260,
     height: 820,
     minWidth: 960,
     minHeight: 640,
     title: "ATLAS",
-    icon: img,
+    icon: getAppWindowIcon(),
     backgroundColor: "#F6F7F9",
     autoHideMenuBar: true,
     show: false,

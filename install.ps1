@@ -48,6 +48,10 @@ try {
         $shortcut.TargetPath = $electronExe
         $shortcut.Arguments = "`"$rootDir`""
         $shortcut.WorkingDirectory = $rootDir
+        $iconPath = Join-Path $rootDir "assets\brand\ico\atlas-app.ico"
+        if (Test-Path $iconPath) {
+            $shortcut.IconLocation = $iconPath
+        }
         $shortcut.Description = "ATLAS Desktop Assistant"
         $shortcut.Save()
         Write-Host "[OK] Created Desktop shortcut: $shortcutPath" -ForegroundColor Green

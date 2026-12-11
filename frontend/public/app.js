@@ -100,7 +100,15 @@ async function refreshOverview(isInitial = false) {
     const llm = data.active_llm || {};
     const perms = data.permissions || {};
 
-    document.getElementById("brand-name").innerText = settings.assistant_name || "ATLAS";
+    const assistantName = String(settings.assistant_name || "ATLAS").trim() || "ATLAS";
+    const brandEl = document.getElementById("brand-name");
+    if (brandEl) {
+      if (assistantName.toUpperCase() === "ATLAS") {
+        brandEl.innerHTML = `<img src="brand/atlas-wordmark-light.svg" alt="ATLAS" class="app-wordmark-img">`;
+      } else {
+        brandEl.innerText = assistantName;
+      }
+    }
     if (isInitial && settings.active_llm_mode) {
       appState.chatMode = settings.active_llm_mode;
       updateModeButtons();

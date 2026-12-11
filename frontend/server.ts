@@ -83,6 +83,7 @@ const MIME_TYPES: Record<string, string> = {
   ".json": "application/json",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
+  ".ico": "image/x-icon",
   ".png": "image/png",
   ".svg": "image/svg+xml",
 };
