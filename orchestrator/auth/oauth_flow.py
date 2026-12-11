@@ -73,6 +73,9 @@ def run_oauth_flow(service_config: Dict[str, Any]) -> Dict[str, Any]:
         "response_type": "code",
         "scope": " ".join(scopes)
     }
+    if "accounts.google.com" in auth_url:
+        params["access_type"] = "offline"
+        params["prompt"] = "consent"
     full_auth_url = f"{auth_url}?{urllib.parse.urlencode(params)}"
 
     logger.info(f"Opening browser for OAuth flow [{name}]: {full_auth_url}")
@@ -86,12 +89,15 @@ def run_oauth_flow(service_config: Dict[str, Any]) -> Dict[str, Any]:
         raise RuntimeError(f"OAuth flow failed for service '{name}': {server_error or 'No code received'}")
 
     # Exchange authorization code for token
-    token_payload = urllib.parse.urlencode({
+    payload_dict = {
         "grant_type": "authorization_code",
         "code": captured_code,
         "redirect_uri": redirect_uri,
-        "client_id": client_id
-    }).encode("utf-8")
+        "client_id": client_id,
+    }
+    if service_config.get("client_secret"):
+        payload_dict["client_secret"] = service_config["client_secret"]
+    token_payload = urllib.parse.urlencode(payload_dict).encode("utf-8")
 
     req = urllib.request.Request(token_url, data=token_payload, method="POST")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")

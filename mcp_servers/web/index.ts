@@ -106,7 +106,45 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     try {
       const searchOperation = async () => {
-        // Query DuckDuckGo HTML endpoint
+        // Optional upgraded AI search providers when user connects Tavily or Brave Search API key
+        const tavilyKey = process.env.TAVILY_API_KEY?.trim();
+        if (tavilyKey) {
+          const tRes = await fetch("https://api.tavily.com/search", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ api_key: tavilyKey, query, max_results: 5 }),
+          });
+          if (tRes.ok) {
+            const tData = (await tRes.json()) as any;
+            if (Array.isArray(tData.results) && tData.results.length > 0) {
+              return tData.results.slice(0, 5).map((r: any) => ({
+                title: r.title || query,
+                url: r.url || "",
+                snippet: (r.content || "").slice(0, 400),
+              }));
+            }
+          }
+        }
+
+        const braveKey = process.env.BRAVE_SEARCH_API_KEY?.trim();
+        if (braveKey) {
+          const bRes = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=5`, {
+            headers: { "X-Subscription-Token": braveKey, Accept: "application/json" },
+          });
+          if (bRes.ok) {
+            const bData = (await bRes.json()) as any;
+            const webResults = bData.web?.results;
+            if (Array.isArray(webResults) && webResults.length > 0) {
+              return webResults.slice(0, 5).map((r: any) => ({
+                title: r.title || query,
+                url: r.url || "",
+                snippet: r.description || "",
+              }));
+            }
+          }
+        }
+
+        // Default Zero-Key DuckDuckGo HTML endpoint
         const encoded = encodeURIComponent(query);
         const searchUrl = `https://html.duckduckgo.com/html/?q=${encoded}`;
 

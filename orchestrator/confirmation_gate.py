@@ -17,16 +17,33 @@ class GateResult(TypedDict):
 
 
 def load_tool_registry(registry_path: Optional[str] = None) -> Dict[str, Any]:
-    """Loads tool definitions and risk levels from config/tool_registry.json."""
+    """Loads tool definitions and risk levels from config/tool_registry.json and optional custom MCP registry."""
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    explicit = registry_path is not None
     if registry_path is None:
-        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         registry_path = os.path.join(base_dir, "config", "tool_registry.json")
+    merged: Dict[str, Any] = {}
     try:
         with open(registry_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            merged = json.load(f)
     except Exception as e:
         logger.error(f"Failed to load tool registry from '{registry_path}': {e}")
         return {}
+
+    if not explicit:
+        custom_path = os.path.join(base_dir, "data", "custom_tool_registry.json")
+        if os.path.exists(custom_path):
+            try:
+                with open(custom_path, "r", encoding="utf-8") as cf:
+                    custom_reg = json.load(cf)
+                    if isinstance(custom_reg, dict):
+                        # Custom tools cannot override core built-in tool policies
+                        for k, v in custom_reg.items():
+                            if k not in merged:
+                                merged[k] = v
+            except Exception as ce:
+                logger.warning(f"Failed to load custom tool registry: {ce}")
+    return merged
 
 
 def check_gate(tool_name: str, args: dict, registry: Optional[dict] = None) -> GateResult:

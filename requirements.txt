@@ -1,0 +1,21 @@
+# ATLAS — Python Core & Assistant Dependencies
+langgraph>=1.0.0
+langchain-core>=1.0.0
+langchain-groq>=1.0.0
+groq>=0.30.0
+openai>=2.0.0
+httpx>=0.28.0
+requests>=2.32.0
+keyring>=25.0.0
+psutil>=6.0.0
+python-dotenv>=1.0.0
+
+# Semantic Memory (Phase 6)
+chromadb>=1.0.0
+
+# Offline Voice Layer (Phase 7)
+faster-whisper>=1.1.0
+piper-tts>=1.5.0
+
+# Smart Home Control — Tuya / Smart Life / Havells Wi-Fi (Phase 8)
+tinytuya>=1.21.0

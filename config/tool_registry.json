@@ -3,6 +3,34 @@
     "risk": "read_only",
     "timeout_ms": 3000
   },
+  "get_pc_health": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "list_approved_files": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "read_approved_file": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "search_pc_files": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
+  "create_folder": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "delete_file": {
+    "risk": "irreversible",
+    "timeout_ms": 5000
+  },
+  "open_application": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
   "execute_terminal_command": {
     "risk": "irreversible",
     "timeout_ms": 15000
@@ -27,6 +55,14 @@
     "risk": "irreversible",
     "timeout_ms": 10000
   },
+  "list_emails": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
+  "read_email": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
   "store_memory": {
     "risk": "reversible",
     "timeout_ms": 5000
@@ -34,5 +70,77 @@
   "query_memory": {
     "risk": "read_only",
     "timeout_ms": 5000
+  },
+  "add_task": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "list_tasks": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "complete_task": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "delete_task": {
+    "risk": "irreversible",
+    "timeout_ms": 5000
+  },
+  "schedule_reminder": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "list_reminders": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "save_note": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "search_notes": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "get_daily_briefing": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "list_calendar_events": {
+    "risk": "read_only",
+    "timeout_ms": 8000
+  },
+  "create_calendar_event": {
+    "risk": "reversible",
+    "timeout_ms": 8000
+  },
+  "delete_calendar_event": {
+    "risk": "irreversible",
+    "timeout_ms": 8000
+  },
+  "send_telegram_update": {
+    "risk": "reversible",
+    "timeout_ms": 10000
+  },
+  "place_update_call": {
+    "risk": "irreversible",
+    "timeout_ms": 15000
+  },
+  "list_smart_devices": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "control_smart_light": {
+    "risk": "reversible",
+    "timeout_ms": 8000
+  },
+  "control_smart_fan": {
+    "risk": "reversible",
+    "timeout_ms": 8000
+  },
+  "control_smart_switch": {
+    "risk": "reversible",
+    "timeout_ms": 8000
   }
 }

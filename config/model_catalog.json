@@ -1,0 +1,208 @@
+{
+  "local_models": [
+    {
+      "id": "qwen2.5:3b",
+      "provider": "ollama",
+      "name": "Qwen 2.5 (3B Instruct)",
+      "tier": "small",
+      "badge": "Best Small Local LLM",
+      "min_ram_gb": 6,
+      "recommended_ram_gb": 8,
+      "size_gb": 1.9,
+      "tool_calling_score": "9/10",
+      "speed": "Fast on CPU/Laptop",
+      "notes": "Top lightweight model for structured JSON & MCP tool calling on 8–12 GB laptops."
+    },
+    {
+      "id": "llama3.2:3b",
+      "provider": "ollama",
+      "name": "Llama 3.2 (3B Instruct)",
+      "tier": "small",
+      "badge": "Fast Edge Assistant",
+      "min_ram_gb": 6,
+      "recommended_ram_gb": 8,
+      "size_gb": 2.0,
+      "tool_calling_score": "8/10",
+      "speed": "Very Fast",
+      "notes": "Low-latency Meta edge model well suited for voice-first Q&A and summaries."
+    },
+    {
+      "id": "phi4-mini",
+      "provider": "ollama",
+      "name": "Phi-4 Mini (3.8B)",
+      "tier": "small",
+      "badge": "Compact Reasoning",
+      "min_ram_gb": 8,
+      "recommended_ram_gb": 10,
+      "size_gb": 2.5,
+      "tool_calling_score": "8.5/10",
+      "speed": "Fast",
+      "notes": "Strong logic, scheduling, and instruction-following per parameter."
+    },
+    {
+      "id": "qwen2.5:7b",
+      "provider": "ollama",
+      "name": "Qwen 2.5 (7B Instruct)",
+      "tier": "medium",
+      "badge": "Best Local Overall",
+      "min_ram_gb": 12,
+      "recommended_ram_gb": 16,
+      "size_gb": 4.7,
+      "tool_calling_score": "9.5/10",
+      "speed": "Moderate (GPU ideal)",
+      "notes": "Gold-standard local multi-step JARVIS orchestrator when 16 GB+ RAM or GPU is available."
+    },
+    {
+      "id": "llama3.1:8b",
+      "provider": "ollama",
+      "name": "Llama 3.1 (8B Instruct)",
+      "tier": "medium",
+      "badge": "Balanced All-Rounder",
+      "min_ram_gb": 12,
+      "recommended_ram_gb": 16,
+      "size_gb": 4.9,
+      "tool_calling_score": "9/10",
+      "speed": "Moderate (GPU ideal)",
+      "notes": "Reliable function-calling and natural conversational tone."
+    },
+    {
+      "id": "qwen2.5:14b",
+      "provider": "ollama",
+      "name": "Qwen 2.5 (14B Instruct)",
+      "tier": "large",
+      "badge": "Workstation Local",
+      "min_ram_gb": 20,
+      "recommended_ram_gb": 32,
+      "size_gb": 9.0,
+      "tool_calling_score": "9.8/10",
+      "speed": "Heavy (VRAM recommended)",
+      "notes": "Near-frontier local planning accuracy for desktop workstations."
+    }
+  ],
+  "cloud_models": [
+    {
+      "id": "llama-3.3-70b-versatile",
+      "provider": "groq",
+      "name": "Groq — Llama 3.3 70B Versatile",
+      "badge": "Best Speed + Free Tier",
+      "tool_calling_score": "9.5/10",
+      "notes": "Sub-second LPU inference with generous free developer quota and reliable tool calling."
+    },
+    {
+      "id": "llama-3.1-8b-instant",
+      "provider": "groq",
+      "name": "Groq — Llama 3.1 8B Instant",
+      "badge": "Ultra-Low Latency",
+      "tool_calling_score": "8.5/10",
+      "notes": "Ideal for rapid voice interactions on minimal hardware."
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "provider": "gemini",
+      "name": "Google Gemini 2.5 Flash",
+      "badge": "Best Multimodal / Everyday",
+      "tool_calling_score": "9.7/10",
+      "notes": "Excellent planning, massive context window, and strong tool orchestration."
+    },
+    {
+      "id": "gpt-4o-mini",
+      "provider": "openai",
+      "name": "OpenAI GPT-4o mini",
+      "badge": "Low-Cost Tool Calling",
+      "tool_calling_score": "9.6/10",
+      "notes": "Consistent JSON schema adherence for complex multi-tool personal workflows."
+    },
+    {
+      "id": "gpt-4o",
+      "provider": "openai",
+      "name": "OpenAI GPT-4o",
+      "badge": "Frontier Reasoning",
+      "tool_calling_score": "9.9/10",
+      "notes": "Top accuracy for long multi-step research, synthesis, and inbox triage."
+    },
+    {
+      "id": "claude-sonnet-4-5",
+      "provider": "anthropic",
+      "name": "Anthropic Claude Sonnet",
+      "badge": "Best Writing & Nuance",
+      "tool_calling_score": "9.9/10",
+      "notes": "Exceptional email drafting style, planning precision, and multi-step reasoning."
+    },
+    {
+      "id": "meta-llama/llama-3.3-70b-instruct:free",
+      "provider": "openrouter",
+      "name": "OpenRouter — Custom / Multi-Model",
+      "badge": "Any Model Hub",
+      "tool_calling_score": "Varies",
+      "notes": "Route to hundreds of free or paid open/frontier models with one API key."
+    }
+  ],
+  "third_party_apis": [
+    {
+      "id": "GROQ_API_KEY",
+      "category": "LLM Provider",
+      "label": "Groq API Key",
+      "description": "Ultra-fast cloud inference (free developer tier available at console.groq.com)."
+    },
+    {
+      "id": "OPENAI_API_KEY",
+      "category": "LLM Provider",
+      "label": "OpenAI API Key",
+      "description": "Powers GPT-4o / GPT-4o-mini and optional OpenAI voice models."
+    },
+    {
+      "id": "GEMINI_API_KEY",
+      "category": "LLM Provider",
+      "label": "Google Gemini API Key",
+      "description": "Powers Gemini 2.5 Flash / Pro via Google AI Studio."
+    },
+    {
+      "id": "ANTHROPIC_API_KEY",
+      "category": "LLM Provider",
+      "label": "Anthropic Claude API Key",
+      "description": "Powers Claude Sonnet / Haiku reasoning and high-nuance email drafting."
+    },
+    {
+      "id": "OPENROUTER_API_KEY",
+      "category": "LLM Provider",
+      "label": "OpenRouter API Key",
+      "description": "Unified gateway to DeepSeek, Qwen, Mistral, Llama, and frontier models."
+    },
+    {
+      "id": "TAVILY_API_KEY",
+      "category": "AI Web Search",
+      "label": "Tavily AI Search Key",
+      "description": "Upgrades web_search from basic DuckDuckGo HTML to clean AI-ready snippets."
+    },
+    {
+      "id": "BRAVE_SEARCH_API_KEY",
+      "category": "AI Web Search",
+      "label": "Brave Search API Key",
+      "description": "Alternative privacy-first high-speed web search API."
+    },
+    {
+      "id": "ELEVENLABS_API_KEY",
+      "category": "Premium Voice",
+      "label": "ElevenLabs Voice Key",
+      "description": "Optional lifelike voice synthesis (falls back to 100% free offline Piper TTS)."
+    },
+    {
+      "id": "TELEGRAM_BOT_TOKEN",
+      "category": "Remote Messaging",
+      "label": "Telegram Bot Token",
+      "description": "Text ATLAS from your phone, assign tasks, and approve Confirmation Gate alerts remotely."
+    },
+    {
+      "id": "TWILIO_ACCOUNT_SID",
+      "category": "Phone Call Updates",
+      "label": "Twilio Account SID",
+      "description": "Lets ATLAS place real outbound phone calls or SMS briefings when tasks/deadlines trigger."
+    },
+    {
+      "id": "TWILIO_AUTH_TOKEN",
+      "category": "Phone Call Updates",
+      "label": "Twilio Auth Token",
+      "description": "Authentication secret paired with Twilio Account SID."
+    }
+  ]
+}

@@ -13,7 +13,8 @@
 | **Phase 5 Gmail Integration** | `VERIFIED` | All 5 acceptance tests passed cleanly (structural send_email draft_id restriction, pre-flight email regex validation, non-retryable auth_expired handling, irreversible send gate interception, graph draft-before-send sequence). |
 | **Phase 6 Semantic Memory** | `VERIFIED` | All 5 acceptance tests passed cleanly (empty collection resiliency, fact storage & semantic retrieval, strict 0.55 similarity threshold pruning, full process restart disk persistence, tool registry gate check). |
 | **Phase 7 Voice Layer** | `VERIFIED` | All 4 acceptance tests passed cleanly (streaming partial STT update at 556ms, spoken vs typed tool parity through graph, incremental sentence TTS time-to-first-audio at 82ms vs 382ms full, multi-clause speech capture without cut-off). |
-| **Phase 8 Smart Home Control** | `PLANNED` | Pending execution (Phase 8: Home Assistant MCP Integration). |
+| **Desktop v2 & Calendar / Robustness** | `VERIFIED` | Electron shell (`build:electron` + `electron-builder --dir`), permission-gated `Alt+Space` / startup launch, Recycle Bin deletion, SQLite + Google Calendar CRUD/gates, silent OAuth refresh mock, and 1-shot LLM schema repair checks passed. |
+| **Phase 8 Smart Home Control** | `VERIFIED` | `smarthome` MCP stdio discovery, Tuya LAN/Cloud sync & BulbDevice mock, simulator device controls, deterministic chat routing, `smarthome_control` permission gate, and `/smarthome` backend HTTP endpoints passed cleanly. |
 
 ---
 

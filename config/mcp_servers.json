@@ -1,0 +1,84 @@
+{
+  "servers": [
+    {
+      "id": "system",
+      "name": "System Telemetry",
+      "description": "Live CPU, memory, and hardware stats.",
+      "transport": "stdio",
+      "runtime": "node",
+      "entry": "mcp_servers/system/index.ts",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "assistant",
+      "name": "Personal Assistant (Tasks, Reminders, Notes)",
+      "description": "Persistent SQLite to-do list, scheduled reminders, briefings, and quick notes.",
+      "transport": "stdio",
+      "runtime": "python",
+      "entry": "mcp_servers/assistant/server.py",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "memory",
+      "name": "Semantic Vector Memory",
+      "description": "Local ChromaDB long-term user knowledge & preferences.",
+      "transport": "stdio",
+      "runtime": "python",
+      "entry": "mcp_servers/memory/server.py",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "web",
+      "name": "Web Search & Reader",
+      "description": "DuckDuckGo / Tavily / Brave search plus clean 2000-token web reader.",
+      "transport": "stdio",
+      "runtime": "node",
+      "entry": "mcp_servers/web/index.ts",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail Copilot",
+      "description": "Read inbox, inspect messages, draft emails, and confirmation-gated send.",
+      "transport": "stdio",
+      "runtime": "node",
+      "entry": "mcp_servers/gmail/index.ts",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "browser",
+      "name": "Playwright Browser",
+      "description": "Headless/interactive browser automation (YouTube, web workflows).",
+      "transport": "stdio",
+      "runtime": "node",
+      "entry": "mcp_servers/browser/index.ts",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "terminal",
+      "name": "Sandboxed Terminal",
+      "description": "Allowlisted local command execution in isolated sandbox with mandatory approval.",
+      "transport": "stdio",
+      "runtime": "node",
+      "entry": "mcp_servers/terminal/index.ts",
+      "enabled": true,
+      "builtin": true
+    },
+    {
+      "id": "smarthome",
+      "name": "Smart Home Control (Tuya / Smart Life / Wi-Fi Bulbs & Fans)",
+      "description": "Control Wi-Fi smart bulbs (Havells Glamax, Wipro, Syska), fans, and smart plugs locally or via Smart Life.",
+      "transport": "stdio",
+      "runtime": "python",
+      "entry": "mcp_servers/smarthome/server.py",
+      "enabled": true,
+      "builtin": true
+    }
+  ]
+}

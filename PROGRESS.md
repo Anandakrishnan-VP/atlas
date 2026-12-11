@@ -737,13 +737,36 @@ Test 4 PASS: Multi-clause utterance captured completely without premature cut-of
 ---
 
 ## Phase 8 — Smart Home Control
-**Status:** ☐ Not Started ☐ In Progress ☐ Complete
+**Status:** ☐ Not Started ☐ In Progress ☒ Complete
 **Files created/modified:**
+- [`mcp_servers/smarthome/server.py`](file:///d:/DevAk/atlas/mcp_servers/smarthome/server.py)
+- [`config/mcp_servers.json`](file:///d:/DevAk/atlas/config/mcp_servers.json)
+- [`config/tool_registry.json`](file:///d:/DevAk/atlas/config/tool_registry.json)
+- [`orchestrator/config_manager.py`](file:///d:/DevAk/atlas/orchestrator/config_manager.py)
+- [`orchestrator/permissions.py`](file:///d:/DevAk/atlas/orchestrator/permissions.py)
+- [`orchestrator/graph.py`](file:///d:/DevAk/atlas/orchestrator/graph.py)
+- [`orchestrator/llm_client.py`](file:///d:/DevAk/atlas/orchestrator/llm_client.py)
+- [`orchestrator/backend_service.py`](file:///d:/DevAk/atlas/orchestrator/backend_service.py)
+- [`frontend/public/index.html`](file:///d:/DevAk/atlas/frontend/public/index.html)
+- [`frontend/public/app.js`](file:///d:/DevAk/atlas/frontend/public/app.js)
+- [`requirements.txt`](file:///d:/DevAk/atlas/requirements.txt)
 **Decisions made (and why):**
-**Test results (literal command + literal output):**
+- **Direct Tuya / Smart Life Wi-Fi LAN + Cloud + Simulator Architecture:** Chose `tinytuya` LAN control paired with Tuya OpenAPI Cloud sync so commodity Wi-Fi bulbs (e.g., Havells Glamax 9W RGBCCT, Wipro, Syska), fans, and smart plugs work straight from PC without extra hubs, while pre-seeding 3 virtual devices for zero-hardware testing.
+- **Permission-First & Bulk Safety Gate:** Added `smarthome_control` (`False` by default) in `permissions.py` and escalated `control_smart_switch` with `device_name="all"` to `irreversible` in `graph.py` so bulk power-offs still require Confirmation Gate approval.
+**Test results (literal verification outputs):**
+```
+CHECK_SMARTHOME_MCP_DISCOVERY: OK ['control_smart_fan', 'control_smart_light', 'control_smart_switch', 'list_smart_devices']
+CHECK_SMARTHOME_TOOLS: OK
+CHECK_HAVELLS_TUYA_LAN_SYNC: OK
+CHECK_SMARTHOME_ROUTING_AND_GATES: OK
+CHECK_SMARTHOME_HTTP_AND_UI: OK
+npm run test:core -> exit code 0 (Phases 0, 4a, 5, 6 passed cleanly)
+```
 **Known limitations:**
+- Direct local LAN control of physical Tuya/Havells devices on a user's Wi-Fi relies on obtaining the device's `local_key` + IP either via one-time Smart Life Cloud sync (`TUYA_ACCESS_ID`, `TUYA_ACCESS_SECRET`, `TUYA_USER_UID`) or manual entry.
 **Ambiguities flagged:**
-**Date completed:**
+- None.
+**Date completed:** 2026-12-11
 
 ---
 

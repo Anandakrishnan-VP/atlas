@@ -1,15 +1,61 @@
 {
   "name": "atlas",
+  "version": "2.0.0",
+  "description": "ATLAS — Local-First Personal PC AI Assistant with Safety Approvals & Optional Cloud Models",
+  "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "tsx frontend/server.ts",
-    "start": "tsx frontend/server.ts"
+    "setup": "python scripts/setup.py",
+    "build:electron": "node scripts/build_electron.mjs",
+    "start": "node scripts/build_electron.mjs && node scripts/launch_desktop.mjs",
+    "start:headless": "tsx frontend/server.ts",
+    "dev": "node scripts/build_electron.mjs && node scripts/launch_desktop.mjs",
+    "dist": "node scripts/build_electron.mjs && electron-builder",
+    "test:core": "python orchestrator/_phase0_auth_test.py && python orchestrator/_phase4a_terminal_test.py && python orchestrator/_phase5_gmail_test.py && python orchestrator/_phase6_memory_test.py"
+  },
+  "build": {
+    "appId": "com.atlas.desktop",
+    "productName": "ATLAS",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "dist-electron/**/*",
+      "frontend/**/*",
+      "orchestrator/**/*",
+      "mcp_servers/**/*",
+      "shared/**/*",
+      "config/**/*",
+      "scripts/**/*",
+      "!data/**/*",
+      "!sandbox_tmp/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "playwright": "^1.64.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^26.4.1",
+    "electron": "^41.1.1",
+    "electron-builder": "^26.8.1",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"
   }

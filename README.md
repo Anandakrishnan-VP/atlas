@@ -1,115 +1,78 @@
-# ATLAS — Autonomous Tool-use & Agentic Language System
+# ATLAS — Local-First Desktop AI Assistant
 
-> **Project Status:** In Development (Phase 0 Scaffold Initialized)  
-> **Layer:** Engineering & Academic Final-Year Project Repository  
-> **Maintainer:** Documentation Engineer & Development Team  
-
-ATLAS is an extensible, safety-gated agentic AI platform designed to execute multi-step tools and workflows via the Model Context Protocol (MCP) and LangGraph stateful orchestration.
+**ATLAS** is standalone desktop software built with **Electron**, **Python (LangGraph)**, and **Model Context Protocol (MCP)** servers. It runs as a native desktop application with a system tray, an opt-in quick-summon shortcut (`Alt+Space`), a primary offline local LLM with optional on-demand cloud API switching, explicit OS permission controls, everyday calendar/Gmail automation, and local Smart Home device control.
 
 ---
 
-## 📌 Problem & Motivation
+## Core Capabilities
 
-Autonomous LLM agents require flexible tool integration, predictable control flow, fast execution paths, and robust security gates. Unrestricted tool execution poses critical risks when interacting with local operating system terminals, financial APIs, or physical smart home devices. ATLAS addresses these challenges by introducing a formal confirmation gate for irreversible operations, dual-path routing for low-latency queries, and standardized MCP-based plugin architecture.
+- **Native Desktop App & Permission-Gated OS Shortcuts:**
+  - Launches in its own Electron desktop window with background System Tray support (`npm start`) and builds distributable OS installers (`npm run dist` → Windows `.exe`, macOS `.dmg`, Linux `.AppImage`).
+  - Opt-in **Global Summon Hotkey** (`Alt+Space`, `Ctrl+Shift+Space`, or `Ctrl+Shift+A`) and **Launch ATLAS on PC Startup** toggle prompt explicit user permission before registering with the OS.
+- **Main Local AI + On-Demand Cloud API Switcher:**
+  - **Main Local AI (Ollama):** Runs completely offline and free on your PC (`qwen2.5:3b`, `llama3.2:3b`, `phi4-mini`, `qwen2.5:7b`, etc.) with automatic RAM/CPU hardware fit guidance and live `%` background download tracking.
+  - **Extra Cloud APIs:** Add optional **Groq**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, or **OpenRouter** API keys and toggle per-message right from the chat composer, backed by 1-shot JSON tool-argument repair and clear offline fallback warnings.
+- **Granular PC System Permissions, Visual Diagnostics & Safe File Tools:**
+  - Controlled in **PC Health & Access**: live CPU/memory/disk/battery gauges, rolling usage timeline, Scoped Approved Folders (selected via native OS folder picker), file search, folder creation, safe file deletion routed to the **OS Recycle Bin / Trash**, application launcher, sandboxed terminal, and **OS Administrator / UAC / sudo prompts**.
+  - Destructive actions, outbound emails/calls, and bulk `"all"` smart home off switches always pause at a mandatory **Action Approval Dialog**.
+- **Personal Assistant, Everyday Calendar & Google Account Sync:**
+  - Persistent SQLite **Daily Schedule & Calendar**, tasks, timed reminders (10-minute upcoming event alerts + morning briefings), and notes.
+  - Optional two-way **Google Calendar** sync + **Gmail** reading/drafting/confirmation-gated sending with silent OAuth `refresh_token` renewal.
+  - Long-term semantic memory (`ChromaDB`), offline voice I/O (`faster-whisper` + `piper-tts`), optional **Telegram** remote chat, and optional **Twilio** phone-call reminders.
+- **Smart Home Control (Tuya / Smart Life / Wi-Fi Bulbs & Fans):**
+  - Built-in **Smart Home** MCP server supports Wi-Fi smart bulbs (including **Havells Glamax 9W RGB**, Wipro, Syska), ceiling fans, and smart plugs via **direct Tuya LAN (`tinytuya`)**, **Smart Life / Tuya Cloud sync**, and an **offline virtual demo mode**.
+  - Gated by the explicit `smarthome_control` permission switch and accessible via chat (`"Turn on bedroom bulb at 50% warm white"`) or live room cards.
+- **Extensible MCP Plugins:** Toggle built-in MCP servers or attach custom `stdio` MCP tool servers directly in **Accounts & Tools**.
 
 ---
 
-## 🏗 System Architecture Overview
+## Quick Install from GitHub
 
+### Prerequisites
+- **Python 3.11+**
+- **Node.js 18+**
+- *(Recommended for offline Main Local AI)* **[Ollama](https://ollama.com/)**
+
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/Anandakrishnan-VP/atlas.git
+cd atlas
+.\install.ps1
+npm start
 ```
-                        +----------------------+
-                        |   Electron / React   |
-                        |       Frontend       |
-                        +----------+-----------+
-                                   | (IPC / stdio)
-                        +----------v-----------+
-                        |   LangGraph Router   |
-                        +-----+----------+-----+
-                              |          |
-                   "simple"   |          | "complex"
-                              v          v
-                 +------------------+  +-------------------+
-                 | Fast-Path Exec   |  | Multi-step Planner|
-                 +--------+---------+  +---------+---------+
-                          |                      |
-                          +----------+-----------+
-                                     |
-                          +----------v-----------+
-                          |  Confirmation Gate   |
-                          | (Risk: irreversible) |
-                          +----------+-----------+
-                                     |
-                          +----------v-----------+
-                          |   MCP Tool Executor  |
-                          +----------+-----------+
-                                     |
-               +---------------------+---------------------+
-               |                     |                     |
-     +---------v--------+   +--------v-------+   +---------v--------+
-     | System Metrics   |   | Terminal / Web |   | Gmail / Memory   |
-     | (Local MCP)      |   | (Phase 4 MCP)  |   | (Phase 5/6 MCP)  |
-     +------------------+   +----------------+   +------------------+
+*(Creates an `ATLAS` shortcut on your Windows Desktop as well.)*
+
+### macOS / Linux
+```bash
+git clone https://github.com/Anandakrishnan-VP/atlas.git
+cd atlas
+bash install.sh
+npm start
 ```
 
----
-
-## 🚀 Key Features & Roadmap
-
-- [x] **Phase 0 — Auth & Scaffolding**: OS Keyring credential management & OAuth flow foundation (`PLANNED / IN PROGRESS`).
-- [ ] **Phase 1 — Single Tool Transport**: MCP stdio transport validation with system metrics.
-- [ ] **Phase 2 — Orchestration & Routing**: LangGraph state machine with failure retry loops and fast-path classification.
-- [ ] **Phase 3 — Safety Confirmation Gate**: Non-bypassable approval layer for `irreversible` tool actions.
-- [ ] **Phase 4 — Core System Tools**: Terminal command execution, web search, and headless browser control.
-- [ ] **Phase 5 — Communication Subsystem**: Gmail integration for drafting and sending emails.
-- [ ] **Phase 6 — Long-Term Memory**: Vector database memory indexing and retrieval.
-- [ ] **Phase 7 — Voice Subsystem**: Speech-to-text (STT) and text-to-speech (TTS) interfaces.
-- [ ] **Phase 8 — Smart Home Control**: Home Assistant physical device actuation.
-
----
-
-## 🛠 Tech Stack
-
-- **Orchestration**: Python 3.11+, LangGraph, LangChain Core
-- **Tool Protocol**: Model Context Protocol (MCP) (`@modelcontextprotocol/sdk`) over stdio JSON-RPC
-- **Credential Storage**: OS Native Keyring (`keyring` Python package)
-- **Frontend / UI**: Electron, React, TypeScript
-- **Target OS Support**: Windows (`win32`), macOS (`darwin`), Linux (`linux`)
-
----
-
-## 📁 Repository & Documentation Structure
-
+### Build a Distributable OS Installer (`.exe` / `.dmg` / `.AppImage`)
+```bash
+npm run dist
 ```
-atlas/
-├── buildguifde/              # Phase-by-phase implementation specs
-├── docs/                     # Detailed Academic & Engineering documentation
-│   ├── 01-problem-definition.md
-│   ├── 02-requirements.md
-│   ├── 03-system-design.md
-│   ├── 04-architecture.md
-│   ├── 05-dataset.md
-│   ├── 06-model-design.md
-│   ├── 07-experiments.md
-│   ├── 08-api-design.md
-│   ├── 09-testing.md
-│   ├── 10-deployment.md
-│   ├── 11-results.md
-│   ├── 12-limitations.md
-│   ├── 13-future-work.md
-│   └── progress/
-├── decisions/                # Architectural Decision Records (ADRs)
-├── experiments/              # Benchmarks, experiment logs, evaluation runs
-└── report/                   # Academic report drafts and viva presentations
+
+### Run Automated Acceptance Tests
+```bash
+npm run test:core
 ```
 
 ---
 
-## 🧪 Testing & Verification
+## Security Architecture
 
-Comprehensive acceptance test criteria are defined for each phase. All code changes must pass automated and recorded manual verification tests specified in `docs/09-testing.md` and phase specifications in `buildguifde/`.
+- **Credential Vault:** API keys, Tuya credentials, and Google OAuth tokens (including refresh tokens) are stored in the OS native keyring (`keyring` — Windows Credential Manager, macOS Keychain, Linux Secret Service).
+- **Scoped Filesystem & Safe Deletion:** File tools only access user-approved folders, and file deletion uses the OS Recycle Bin / Trash by default alongside mandatory per-file approval.
+- **Fail-Closed Confirmation Gate:** Unregistered tools and `irreversible` actions (sending email, running terminal commands, deleting files/tasks/calendar events, outbound calls, turning off all smart home devices) always halt until approved.
+- **Explicit Permission Model & Audit Log:** OS metrics, folder scopes, desktop app launches, global hotkeys, startup login entries, and smart home control default to OFF until enabled, with local audit logging.
 
 ---
 
-## 📜 License
+## Project Roadmap Status
 
-Academic & Open-Source Research License — Final Year Capstone Project.
+- **Phases 0–7:** Complete and verified (`keyring` OAuth + silent refresh, MCP Transport, LangGraph Orchestrator, Confirmation Gate, Terminal/Web/Browser, Gmail Copilot, ChromaDB Semantic Memory, Offline Voice Pipeline).
+- **Desktop Software & Calendar Release (v2):** Native Electron shell + Tray, permission-gated `Alt+Space` summon & PC startup toggle, Granular PC Permissions & UAC Elevation, Dual-LLM switcher with Ollama pull progress & schema repair, Safe Recycle Bin deletion, Everyday Calendar + Google sync, Telegram/Twilio bridges.
+- **Phase 8 (Smart Home Control):** Complete and verified (`mcp_servers/smarthome/server.py` — Tuya / Smart Life Cloud sync, `tinytuya` direct Wi-Fi LAN bulb/fan/plug control, offline simulator, permission gate, and desktop device UI).

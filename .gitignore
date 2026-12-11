@@ -2,6 +2,8 @@
 node_modules/
 .next/
 dist/
+dist-electron/
+dist-installer/
 out/
 build/
 npm-debug.log*
@@ -61,3 +63,9 @@ desktop.ini
 # Logs & Temporary Test Files
 *.log
 _phase*
+mcp_servers/memory/__pycache__/
+mcp_servers/assistant/__pycache__/
+mcp_servers/smarthome/__pycache__/
+orchestrator/__pycache__/
+scripts/__pycache__/
+

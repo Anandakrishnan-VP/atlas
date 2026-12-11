@@ -3,506 +3,849 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ATLAS — Autonomous Agent Intelligence Platform (Demo Showcase)</title>
-  <link rel="stylesheet" href="styles.css">
+  <title>ATLAS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Header Bar -->
-  <header class="app-header">
-    <div class="brand">
-      <div class="brand-logo">A</div>
-      <div class="brand-text">
-        <div class="brand-title-row">
-          <h1>ATLAS PLATFORM</h1>
-          <span class="showcase-pill">DEMO SHOWCASE EDITION</span>
-        </div>
-        <span class="brand-sub">LangGraph Orchestration &bull; Multi-Server MCP &bull; Safety-Gated Execution</span>
-      </div>
-    </div>
-
-    <!-- Quick Showcase Action Buttons -->
-    <div class="header-actions">
-      <button class="header-btn matrix-btn" onclick="openTestMatrixModal()" title="View empirical acceptance test results">
-        <span class="btn-icon">📊</span>
-        <span>Acceptance Matrix <strong class="badge-accent">37/37</strong></span>
-      </button>
-
-      <button class="header-btn voice-demo-btn" onclick="testVoiceSynthesis()" title="Test local offline Piper neural speech">
-        <span class="btn-icon">🔊</span>
-        <span>Test Offline Voice (82ms)</span>
-      </button>
-
-      <button class="header-btn reset-btn" onclick="resetDemoSession()" title="Reset session back to pristine demo state">
-        <span class="btn-icon">🔄</span>
-        <span>Reset Demo</span>
-      </button>
-    </div>
-
-    <div class="header-status">
-      <div class="status-dot"></div>
-      <span id="gate-header-status">CONFIRMATION GATE: ACTIVE (0.0% BYPASS)</span>
-    </div>
-  </header>
-
-  <!-- Live LangGraph Pipeline Execution Visualizer -->
-  <div class="pipeline-tracer-bar">
-    <div class="pipeline-header">
-      <div class="pipeline-title">
-        <span class="pulse-indicator"></span>
-        <span>LIVE LANGGRAPH EXECUTION PIPELINE</span>
-      </div>
-      <div class="pipeline-info" id="pipeline-current-status">Idle &bull; Ready for user instruction</div>
-    </div>
-    <div class="pipeline-steps">
-      <div class="pipeline-step" id="pipe-input">
-        <div class="step-circle">1</div>
-        <div class="step-label">
-          <span class="step-name">User Intent</span>
-          <span class="step-desc">Input Parsing</span>
-        </div>
-      </div>
-      <div class="pipe-connector"></div>
-      <div class="pipeline-step" id="pipe-router">
-        <div class="step-circle">2</div>
-        <div class="step-label">
-          <span class="step-name">Router</span>
-          <span class="step-desc">&lt; 1ms Fast-Path</span>
-        </div>
-      </div>
-      <div class="pipe-connector"></div>
-      <div class="pipeline-step" id="pipe-orchestrator">
-        <div class="step-circle">3</div>
-        <div class="step-label">
-          <span class="step-name">LangGraph</span>
-          <span class="step-desc">State Machine</span>
-        </div>
-      </div>
-      <div class="pipe-connector"></div>
-      <div class="pipeline-step" id="pipe-gate">
-        <div class="step-circle">4</div>
-        <div class="step-label">
-          <span class="step-name">Confirmation Gate</span>
-          <span class="step-desc">Fail-Closed Tier</span>
-        </div>
-      </div>
-      <div class="pipe-connector"></div>
-      <div class="pipeline-step" id="pipe-mcp">
-        <div class="step-circle">5</div>
-        <div class="step-label">
-          <span class="step-name">MCP Server</span>
-          <span class="step-desc">Stdio Tool IPC</span>
-        </div>
-      </div>
-      <div class="pipe-connector"></div>
-      <div class="pipeline-step" id="pipe-response">
-        <div class="step-circle">6</div>
-        <div class="step-label">
-          <span class="step-name">Synthesis</span>
-          <span class="step-desc">Streaming Output</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main View Container -->
-  <main class="main-content">
-    <!-- Left: Chat & Interactive Showcase Panel -->
-    <section class="chat-section">
-      <!-- Demo Preset Showcase Carousel / Grid -->
-      <div class="showcase-suite-card">
-        <div class="suite-header">
-          <div class="suite-title">
-            <span class="suite-icon">🎯</span>
-            <div>
-              <h3>Interactive Showcase Scenarios</h3>
-              <p>Click any card below to demonstrate ATLAS core architectural breakthroughs to evaluators:</p>
-            </div>
-          </div>
-          <button class="toggle-suite-btn" onclick="toggleShowcaseSuite()" id="suite-toggle-btn">
-            Minimize Presets ▲
-          </button>
-        </div>
-
-        <div class="showcase-grid" id="showcase-grid">
-          <!-- Scenario 1: Fast-Path Router -->
-          <div class="scenario-card" onclick="runScenario('fast_path')">
-            <div class="scenario-top">
-              <span class="scenario-pill fast">⚡ &lt; 1ms Fast-Path</span>
-              <span class="scenario-phase">Phase 2</span>
-            </div>
-            <h4>System Telemetry Query</h4>
-            <p>Bypasses LLM completely via regex classifier; queries Win32 CIM Stdio MCP directly with zero latency.</p>
-            <div class="scenario-prompt">"What is my current system CPU and memory usage?"</div>
-          </div>
-
-          <!-- Scenario 2: Irreversible Gate Interception -->
-          <div class="scenario-card gate-accent" onclick="runScenario('gate_test')">
-            <div class="scenario-top">
-              <span class="scenario-pill danger">🛡️ 0.0% Bypass Gate</span>
-              <span class="scenario-phase">Phase 3 &amp; 4a</span>
-            </div>
-            <h4>Sandboxed Terminal Command</h4>
-            <p>Triggers Tier 2 action; fail-closed gate intercepts and prompts human approval before sandboxed execution.</p>
-            <div class="scenario-prompt">"Run terminal command: dir"</div>
-          </div>
-
-          <!-- Scenario 3: Web Retrieval with 2000-Token Cap -->
-          <div class="scenario-card" onclick="runScenario('web_search')">
-            <div class="scenario-top">
-              <span class="scenario-pill web">🌐 2,000-Token Cap</span>
-              <span class="scenario-phase">Phase 4b</span>
-            </div>
-            <h4>Web Scraper &amp; Sanitizer</h4>
-            <p>Executes DuckDuckGo search, strips script/style tags, and enforces strict 2000-token safety truncation.</p>
-            <div class="scenario-prompt">"Search documentation for LangGraph state machine"</div>
-          </div>
-
-          <!-- Scenario 4: Persistent Browser Playback -->
-          <div class="scenario-card" onclick="runScenario('browser_playback')">
-            <div class="scenario-top">
-              <span class="scenario-pill browser">🎬 Warm Context</span>
-              <span class="scenario-phase">Phase 4c</span>
-            </div>
-            <h4>Playwright Chromium Session</h4>
-            <p>Automates persistent browser context without 15s cold-start penalty (sub-6s execution SLA).</p>
-            <div class="scenario-prompt">"Open YouTube and search lo-fi chill beats"</div>
-          </div>
-
-          <!-- Scenario 5: Two-Stage Gmail Safe Engine -->
-          <div class="scenario-card" onclick="runScenario('gmail_safety')">
-            <div class="scenario-top">
-              <span class="scenario-pill email">📧 Two-Stage Safety</span>
-              <span class="scenario-phase">Phase 5</span>
-            </div>
-            <h4>Human-Gated Gmail Dispatch</h4>
-            <p>Restricted to pre-existing draft_id only. Draft is staged safely; dispatch requires explicit approval.</p>
-            <div class="scenario-prompt">"Draft an email to project.review@university.edu"</div>
-          </div>
-
-          <!-- Scenario 6: Local ChromaDB Vector Memory -->
-          <div class="scenario-card" onclick="runScenario('memory_recall')">
-            <div class="scenario-top">
-              <span class="scenario-pill memory">🧠 0.55 Cosine Threshold</span>
-              <span class="scenario-phase">Phase 6</span>
-            </div>
-            <h4>Semantic Vector Memory</h4>
-            <p>Stores facts in embedded ChromaDB; prunes irrelevant memories below 0.55 similarity threshold.</p>
-            <div class="scenario-prompt">"Remember: The evaluation panel values empirical latency metrics"</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Active Chat Messages Feed -->
-      <div class="chat-messages" id="chat-messages">
-        <div class="chat-bubble assistant">
-          <div class="bubble-header">
-            <span class="agent-name">ATLAS AGENT CORE</span>
-            <span class="badge-online">ONLINE</span>
-          </div>
-          <p>
-            Welcome to the <strong>ATLAS Demonstration &amp; Showcase Environment</strong>.<br>
-            All 8 subsystems (Phases 0 through 7) are active, calibrated, and backed by <strong>37 empirical acceptance tests</strong>.
-          </p>
-          <div class="welcome-features">
-            <div class="feat-item">🛡️ <strong>Fail-Closed Gate:</strong> Irreversible actions halted with 0.0% policy bypass.</div>
-            <div class="feat-item">⚡ <strong>Fast-Path Routing:</strong> Heuristic classifier bypasses LLM in &lt; 1ms for telemetry.</div>
-            <div class="feat-item">🎙️ <strong>Local Voice Layer:</strong> 82ms Piper neural TTS and 556ms Faster-Whisper STT (100% offline).</div>
-            <div class="feat-item">🧠 <strong>Semantic Memory:</strong> Local ChromaDB vector store with 0.55 cosine threshold.</div>
-          </div>
-          <div class="bubble-meta">
-            <span class="tool-tag">&bull; LangGraph Orchestrator</span>
-            <span>Awaiting Evaluator Query</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Chat Input Form -->
-      <form class="chat-input-bar" id="chat-form" onsubmit="handleChatSubmit(event)">
-        <input 
-          type="text" 
-          id="user-input" 
-          class="input-box" 
-          placeholder="Ask ATLAS to query telemetry, search web, automate browser, execute sandbox terminal, draft email..." 
-          autocomplete="off"
-        />
-        <button type="button" id="voice-btn" class="voice-btn" onclick="toggleVoiceInput()" title="Speak via Faster-Whisper STT">
-          <span class="voice-icon">🎙️</span>
-        </button>
-        <button type="submit" id="send-btn" class="action-btn">
-          <span>Execute</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        </button>
-      </form>
-    </section>
-
-    <!-- Right: Telemetry & Evaluation Sidebar -->
+  <div class="window-shell">
+    <!-- Left Navigation Sidebar -->
     <aside class="sidebar">
-      <!-- Live Telemetry Card -->
-      <div class="dashboard-card">
-        <div class="card-title">
-          <div class="card-title-left">
-            <span class="card-icon">⚡</span>
-            <span>System Telemetry</span>
+      <div class="sidebar-top">
+        <div class="app-identity">
+          <div class="app-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 4 20 8.5 20 12 12 15.5 20 20 20 12 3"/></svg>
           </div>
-          <span class="live-pill">LIVE IPC</span>
-        </div>
-        <div class="metrics-grid">
-          <div class="metric-box">
-            <span class="metric-label">CPU Usage</span>
-            <div class="metric-bar-container">
-              <div class="metric-bar" id="cpu-bar" style="width: 25%;"></div>
-            </div>
-            <span class="metric-val" id="metric-cpu">-- %</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Memory Used</span>
-            <div class="metric-bar-container">
-              <div class="metric-bar" id="mem-bar" style="width: 87%;"></div>
-            </div>
-            <span class="metric-val" id="metric-mem">-- MB</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Piper TTS (TTFA)</span>
-            <span class="metric-val highlight-green">82 ms</span>
-            <span class="metric-sub">&lt; 100ms Target Met</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Whisper STT</span>
-            <span class="metric-val highlight-cyan">556 ms</span>
-            <span class="metric-sub">Rolling Partial</span>
+          <div>
+            <div class="app-name" id="brand-name">ATLAS</div>
+            <div class="app-tagline">Desktop Assistant</div>
           </div>
         </div>
+
+        <nav class="nav-list" aria-label="Main navigation">
+          <button class="nav-btn active" data-view="assistant" onclick="switchView('assistant')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Assistant</span>
+          </button>
+
+          <button class="nav-btn" data-view="tasks" onclick="switchView('tasks')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Schedule &amp; Tasks</span>
+            <span class="count-pill" id="nav-badge-notif" style="display:none;">0</span>
+          </button>
+
+          <button class="nav-btn" data-view="pc" onclick="switchView('pc')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+            <span>PC Health &amp; Access</span>
+          </button>
+
+          <button class="nav-btn" data-view="smarthome" onclick="switchView('smarthome')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+            <span>Smart Home</span>
+          </button>
+
+          <button class="nav-btn" data-view="models" onclick="switchView('models')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+            <span>AI Models</span>
+          </button>
+
+          <button class="nav-btn" data-view="connections" onclick="switchView('connections')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>Accounts &amp; Tools</span>
+          </button>
+
+          <button class="nav-btn" data-view="memory" onclick="switchView('memory')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            <span>Memory &amp; Notes</span>
+          </button>
+        </nav>
       </div>
 
-      <!-- Verified Subsystems Status Card -->
-      <div class="dashboard-card">
-        <div class="card-title">
-          <div class="card-title-left">
-            <span class="card-icon">🛡️</span>
-            <span>Subsystems &amp; Gate Status</span>
+      <div class="sidebar-bottom">
+        <div class="system-foot-card">
+          <div class="foot-status">
+            <span class="status-indicator" id="brain-dot"></span>
+            <span class="foot-label" id="rail-llm-label">Checking AI...</span>
           </div>
-          <span class="status-summary-badge">8 / 8 Active</span>
-        </div>
-        <div class="connection-list">
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🛡️</span>
-              <div class="conn-text">
-                <span class="conn-name">Confirmation Gate</span>
-                <span class="conn-desc">Fail-Closed Policy</span>
-              </div>
-            </div>
-            <span class="conn-badge active">0.0% Bypass</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">⚡</span>
-              <div class="conn-text">
-                <span class="conn-name">Fast-Path Router</span>
-                <span class="conn-desc">Sub-millisecond direct</span>
-              </div>
-            </div>
-            <span class="conn-badge active">&lt; 1ms</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🖥️</span>
-              <div class="conn-text">
-                <span class="conn-name">Terminal MCP Sandbox</span>
-                <span class="conn-desc">data/sandbox/ isolation</span>
-              </div>
-            </div>
-            <span class="conn-badge active">Allowlisted</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🌐</span>
-              <div class="conn-text">
-                <span class="conn-name">Playwright Chromium</span>
-                <span class="conn-desc">Persistent pre-warmed</span>
-              </div>
-            </div>
-            <span class="conn-badge active">3.3s Warm</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🧠</span>
-              <div class="conn-text">
-                <span class="conn-name">ChromaDB Vector Store</span>
-                <span class="conn-desc">Disk persisted memory</span>
-              </div>
-            </div>
-            <span class="conn-badge active">0.55 Cosine</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🎙️</span>
-              <div class="conn-text">
-                <span class="conn-name">Piper &amp; Faster-Whisper</span>
-                <span class="conn-desc">Neural voice synthesis</span>
-              </div>
-            </div>
-            <span class="conn-badge active">100% Offline</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">📧</span>
-              <div class="conn-text">
-                <span class="conn-name">Gmail Two-Stage Engine</span>
-                <span class="conn-desc">Structural draft_id only</span>
-              </div>
-            </div>
-            <span class="conn-badge active">Draft-Gated</span>
-          </div>
-
-          <div class="conn-item">
-            <div class="conn-info">
-              <span class="conn-icon">🔑</span>
-              <div class="conn-text">
-                <span class="conn-name">OS Keyring Auth</span>
-                <span class="conn-desc">Win Credential Manager</span>
-              </div>
-            </div>
-            <span class="conn-badge active">Encrypted</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Evaluator Architecture Quick Reference -->
-      <div class="dashboard-card academic-card">
-        <div class="card-title">
-          <div class="card-title-left">
-            <span class="card-icon">🎓</span>
-            <span>Evaluator Quick Notes</span>
-          </div>
-        </div>
-        <div class="academic-notes">
-          <p><strong>1. Safety Invariant:</strong> Irreversible tools are strictly unreachable by LLM without a human gate approval token.</p>
-          <p><strong>2. Latency Hierarchy:</strong> Fast-path telemetry (&lt;1ms) vs LangGraph multi-step planning (~1.4s).</p>
-          <p><strong>3. Zero Cloud Leakage:</strong> Audio &amp; Vector memory operate completely offline on edge hardware.</p>
+          <div class="foot-sub" id="rail-perm-summary">Permissions: Standard</div>
+          <button class="foot-link" onclick="openOnboarding()">Setup Guide</button>
         </div>
       </div>
     </aside>
-  </main>
 
-  <!-- Confirmation Gate Modal (ApprovalPrompt.tsx equivalent) -->
-  <div class="modal-overlay" id="approval-modal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <div class="modal-header-icon">⚠️</div>
-        <div class="modal-title">
-          <h2>Confirmation Gate Interception</h2>
-          <p>An irreversible Tier 2 operation was halted. Explicit human authorization required:</p>
+    <!-- Main Content Area -->
+    <main class="content-area">
+      <!-- Page Header -->
+      <header class="page-header">
+        <div>
+          <h1 class="page-title" id="header-title">Assistant</h1>
+          <p class="page-subtitle" id="header-subtitle">Your local desktop assistant for tasks, files, emails, and PC health.</p>
+        </div>
+        <div class="header-actions">
+          <label class="checkbox-pill" title="Speak replies aloud using your offline voice engine">
+            <input type="checkbox" id="voice-reply-toggle" onchange="toggleVoiceOutput(this.checked)">
+            <span>Voice replies</span>
+          </label>
+          <button class="btn btn-secondary" onclick="resetConversation()">New chat</button>
+        </div>
+      </header>
+
+      <!-- Gentle Setup Notice (disappears once completed) -->
+      <div class="notice-bar" id="setup-notice" style="display:none;">
+        <div>
+          <strong>Finish setting up ATLAS on your computer</strong>
+          <span class="notice-desc">Grant PC permissions and verify your Main Local AI or optional Cloud API key.</span>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary btn-sm" onclick="openOnboarding()">Start setup</button>
+          <button class="btn btn-ghost btn-sm" onclick="dismissNotice()">Later</button>
         </div>
       </div>
 
-      <div class="modal-gate-details">
-        <div class="detail-row">
-          <span class="detail-key">Action Tool:</span>
-          <span class="detail-val" id="modal-tool-name">--</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-key">Security Tier:</span>
-          <span class="detail-val tier-badge">Tier 2 — Irreversible Execution</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-key">Execution Sandbox:</span>
-          <span class="detail-val mono">d:\DevAk\atlas\data\sandbox</span>
-        </div>
-      </div>
+      <!-- VIEW 1: ASSISTANT -->
+      <section class="view active" id="view-assistant">
+        <div class="assistant-grid">
+          <div class="panel chat-panel">
+            <div class="chat-stream" id="chat-feed">
+              <div class="message assistant">
+                <div class="message-sender">ATLAS</div>
+                <div class="message-content">
+                  Hello! Ask me to organize your tasks, check your computer's health, read files in your approved folders, search the web, or draft emails. I will always ask before making system changes or sending anything.
+                </div>
+              </div>
+            </div>
 
-      <div class="action-preview-box" id="modal-action-description">
-        <!-- Injected via JavaScript -->
-      </div>
+            <div class="starter-row">
+              <button class="starter-btn" onclick="sendPreset('What is on my schedule today?')">My schedule today</button>
+              <button class="starter-btn" onclick="sendPreset('Turn on bedroom bulb')">Turn on bulb</button>
+              <button class="starter-btn" onclick="sendPreset('Check my PC health and storage usage')">Check PC health</button>
+              <button class="starter-btn" onclick="sendPreset('Find file README')">Find a file</button>
+              <button class="starter-btn" onclick="sendPreset('Create folder AtlasNotes')">Create folder</button>
+              <button class="starter-btn" onclick="sendPreset('Open Calculator')">Open app</button>
+              <button class="starter-btn" onclick="sendPreset('Give me my daily briefing')">Daily briefing</button>
+              <button class="starter-btn" onclick="sendPreset('Check my unread emails')">Unread emails</button>
+            </div>
 
-      <div class="modal-policy-notice">
-        <strong>Fail-Closed Policy:</strong> If denied or timed out, the state machine aborts with zero execution trace.
-      </div>
+            <!-- Composer with On-Demand Local vs Extra API LLM Switcher -->
+            <form class="composer-box" onsubmit="handleSendMessage(event)">
+              <div class="composer-top-controls">
+                <span class="composer-mode-label">Run with:</span>
+                <div class="segmented" role="group" aria-label="Choose AI brain">
+                  <button type="button" class="seg-btn active" id="seg-local" onclick="setChatMode('local')">
+                    Local AI <span class="seg-sub" id="seg-local-name">(PC)</span>
+                  </button>
+                  <button type="button" class="seg-btn" id="seg-api" onclick="setChatMode('api')">
+                    Cloud API <span class="seg-sub" id="seg-api-name">(Extra)</span>
+                  </button>
+                </div>
+                <span class="safety-note">Safety approvals active</span>
+              </div>
 
-      <div class="modal-actions">
-        <button type="button" class="btn-secondary" id="deny-btn" onclick="handleGateDecision('denied')">
-          Deny (Safe Abort)
-        </button>
-        <button type="button" class="btn-danger" id="approve-btn" onclick="handleGateDecision('approved')">
-          Approve &amp; Resume Graph
-        </button>
+              <div class="composer-input-row">
+                <button type="button" class="icon-square-btn" id="mic-btn" onclick="toggleMicCapture()" title="Speak to ATLAS">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                </button>
+                <input
+                  type="text"
+                  id="chat-input"
+                  class="text-input"
+                  placeholder="Write a message or task for ATLAS..."
+                  autocomplete="off"
+                />
+                <button type="submit" class="btn btn-primary" id="send-btn">Send</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Clean Summary Column -->
+          <aside class="summary-col">
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <h2>Today</h2>
+                <button class="text-btn" onclick="refreshOverview()">Refresh</button>
+              </div>
+              <div class="kpi-triple">
+                <div class="kpi">
+                  <div class="kpi-val" id="glance-event-count">0</div>
+                  <div class="kpi-lbl">Events</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-val" id="glance-task-count">0</div>
+                  <div class="kpi-lbl">Tasks</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-val" id="glance-rem-count">0</div>
+                  <div class="kpi-lbl">Reminders</div>
+                </div>
+              </div>
+              <div class="clean-list" id="glance-schedule-list" style="margin-bottom:8px;"></div>
+              <div class="clean-list" id="glance-task-list"></div>
+            </div>
+
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <h2>Computer</h2>
+                <button class="text-btn" onclick="switchView('pc')">Details</button>
+              </div>
+              <div id="glance-pc-visual"></div>
+            </div>
+
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <h2>Recent Alerts</h2>
+                <button class="text-btn" onclick="clearUnreadAlerts()">Clear</button>
+              </div>
+              <div class="clean-list" id="glance-alerts"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: SCHEDULE, TASKS & REMINDERS -->
+      <section class="view" id="view-tasks">
+        <div class="stack">
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>Daily Schedule &amp; Calendar</h2>
+                <p class="muted">Track your everyday meetings and time blocks locally with optional Google Calendar sync.</p>
+              </div>
+              <span class="tag" id="schedule-sync-badge">Local Schedule</span>
+            </div>
+            <form class="row-form" onsubmit="createCalendarEvent(event)">
+              <input type="text" id="new-evt-title" placeholder="Event title (e.g. Project Sync)" required>
+              <input type="text" id="new-evt-when" placeholder="When (e.g. today 4pm)" style="width:185px;" required>
+              <input type="text" id="new-evt-loc" placeholder="Location or link (optional)" style="width:180px;">
+              <button type="submit" class="btn btn-primary btn-sm">Add event</button>
+            </form>
+            <div class="clean-list" id="schedule-events-list"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel panel-pad">
+              <div class="panel-head"><h2>Tasks</h2></div>
+              <form class="row-form" onsubmit="createTask(event)">
+                <input type="text" id="new-task-title" placeholder="What needs to get done?" required>
+                <select id="new-task-prio" style="width:120px;">
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="low">Low</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Add task</button>
+              </form>
+              <div class="clean-list" id="tasks-full-list"></div>
+            </div>
+
+            <div class="panel panel-pad">
+              <div class="panel-head"><h2>Reminders</h2></div>
+              <form class="row-form" onsubmit="createReminder(event)">
+                <input type="text" id="new-rem-msg" placeholder="Remind me to..." required>
+                <input type="text" id="new-rem-time" value="in 15 minutes" style="width:130px;">
+                <select id="new-rem-channel" style="width:110px;">
+                  <option value="app">Desktop</option>
+                  <option value="telegram">Telegram</option>
+                  <option value="call">Phone Call</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Schedule</button>
+              </form>
+              <div class="clean-list" id="reminders-full-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PC HEALTH & ACCESS (PERMISSIONS + ROOT/ADMIN ELEVATION) -->
+      <section class="view" id="view-pc">
+        <div class="stack">
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>System Permissions &amp; Security</h2>
+                <p class="muted">Control exactly what ATLAS can view or access on this computer. Sensitive operations always trigger a confirmation dialog.</p>
+              </div>
+              <div class="btn-group">
+                <span class="tag" id="admin-status-tag">Standard User Mode</span>
+                <button class="btn btn-secondary btn-sm" onclick="requestAdminElevation()">Request Administrator Access</button>
+              </div>
+            </div>
+
+            <div class="perm-grid">
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">System Health &amp; Hardware Metrics <span class="tag ok">Read-Only Gate</span></div>
+                  <div class="muted">Read live CPU load, memory usage, disk storage, battery level, and active processes.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-metrics" onchange="updatePermission('system_metrics', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Search &amp; Read Approved Folders <span class="tag ok">Read-Only Gate</span></div>
+                  <div class="muted">Find where files exist and read documents strictly inside approved folders below.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-files" onchange="updatePermission('filesystem_read', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Create Folders <span class="tag">Reversible Gate</span></div>
+                  <div class="muted">Create new folders inside your approved locations.</div>
+                  <label class="mini-check-inline"><input type="checkbox" id="gate-confirm-folder" onchange="updateRiskGate('confirm_create_folder', this.checked)"> Require confirmation popup before creating folders</label>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-write" onchange="updatePermission('filesystem_write', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Delete Files <span class="tag warn">Irreversible Gate (Always Confirm)</span></div>
+                  <div class="muted">Delete a single file inside approved folders. Confirmation dialog with exact path &amp; size is always locked on.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-delete" onchange="updatePermission('filesystem_delete', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Open Desktop Applications <span class="tag">App Launch Gate</span></div>
+                  <div class="muted">Launch installed apps like Notepad, Calculator, Browser, or VS Code.</div>
+                  <label class="mini-check-inline"><input type="checkbox" id="gate-confirm-app" onchange="updateRiskGate('confirm_app_launch', this.checked)"> Confirm before launching apps</label>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-apps" onchange="updatePermission('app_launch', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Sandboxed Terminal Commands <span class="tag warn">Irreversible Gate</span></div>
+                  <div class="muted">Run allowlisted commands inside the sandbox folder. Always asks confirmation.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-terminal" onchange="updatePermission('terminal_commands', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">OS Administrator / Root Privilege Prompts <span class="tag warn">OS UAC / Sudo</span></div>
+                  <div class="muted">Allow ATLAS to prompt native OS administrator authentication when requested.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-admin" onchange="updatePermission('admin_elevation', this.checked)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Global Quick-Summon Shortcut <span class="tag">OS Shortcut Gate</span></div>
+                  <div class="muted">Allow ATLAS to listen system-wide for your summon hotkey (e.g. Alt+Space) while minimized.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-hotkey" onchange="handlePermissionSwitch('global_hotkey', this)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Smart Home Control (Bulbs, Fans &amp; Plugs) <span class="tag">Appliance Gate</span></div>
+                  <div class="muted">Allow ATLAS to control paired Wi-Fi smart bulbs (Havells/Tuya), ceiling fans, and plugs.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-smarthome" onchange="handlePermissionSwitch('smarthome_control', this)">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div id="admin-feedback" class="feedback-line"></div>
+          </div>
+
+          <div class="two-col">
+            <!-- Live PC Health Dashboard -->
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>PC Health</h2>
+                  <p class="muted" id="pc-os-label">Hardware diagnostics</p>
+                </div>
+                <button class="text-btn" onclick="loadPcView()">Refresh</button>
+              </div>
+              <div id="pc-health-body"></div>
+            </div>
+
+            <!-- Approved Folders + Audit Trail -->
+            <div class="stack">
+              <div class="panel panel-pad">
+                <div class="panel-head">
+                  <div>
+                    <h2>Approved Folders</h2>
+                    <p class="muted">ATLAS cannot search, create, or delete outside these folders.</p>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" onclick="browseAndAddFolder()">Add folder</button>
+                </div>
+                <div class="btn-group" id="suggested-folders-bar" style="margin-bottom:10px;"></div>
+                <div class="clean-list" id="approved-folders-list"></div>
+              </div>
+
+              <div class="panel panel-pad">
+                <div class="panel-head"><h2>Recent Access Log</h2></div>
+                <div class="clean-list" id="audit-log-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: AI MODELS (MAIN LOCAL + EXTRA CLOUD API) -->
+      <section class="view" id="view-models">
+        <div class="stack">
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>AI Setup &amp; Hardware Fit</h2>
+                <p class="muted" id="hw-summary">Checking your computer's hardware...</p>
+              </div>
+              <span class="tag" id="hw-spec-pill">-- GB RAM</span>
+            </div>
+
+            <div class="two-col" style="margin-top:6px;">
+              <!-- Main Local LLM -->
+              <div class="subpanel">
+                <div class="subpanel-head">
+                  <h3>1. Main Local AI (Runs on Your PC)</h3>
+                  <span class="tag" id="local-llm-badge">Checking Ollama</span>
+                </div>
+                <p class="muted" style="margin-bottom:10px;">
+                  Private, free, and works offline. Recommended for everyday tasks, memory, and local commands.
+                </p>
+                <label class="label">Selected Local Model</label>
+                <div class="row-form" style="margin-bottom:8px;">
+                  <input type="text" id="input-local-model" placeholder="e.g. qwen2.5:3b">
+                  <button class="btn btn-primary btn-sm" onclick="saveDualModelConfig()">Save</button>
+                  <button class="btn btn-secondary btn-sm" onclick="runModelTest('ollama', document.getElementById('input-local-model').value)">Test</button>
+                </div>
+                <div class="clean-list" id="local-models-list"></div>
+              </div>
+
+              <!-- Extra Cloud API LLM -->
+              <div class="subpanel">
+                <div class="subpanel-head">
+                  <h3>2. Extra Cloud AI API (Use On Demand)</h3>
+                  <span class="tag" id="api-llm-badge">Optional</span>
+                </div>
+                <p class="muted" style="margin-bottom:10px;">
+                  Switch to Cloud AI directly from the chat bar whenever you want heavy reasoning or faster speed on a low-RAM PC.
+                </p>
+                <div class="stack-sm">
+                  <div>
+                    <label class="label">Cloud Provider</label>
+                    <select id="select-extra-provider" onchange="onExtraProviderChange()">
+                      <option value="groq">Groq (Fastest, Free Tier Available)</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai">OpenAI (GPT-4o)</option>
+                      <option value="anthropic">Anthropic (Claude)</option>
+                      <option value="openrouter">OpenRouter (Custom / Many Models)</option>
+                      <option value="custom">Custom OpenAI-Compatible Endpoint</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label">Model Name</label>
+                    <input type="text" id="input-extra-model" placeholder="e.g. llama-3.3-70b-versatile">
+                  </div>
+                  <div class="btn-group">
+                    <button class="btn btn-primary btn-sm" onclick="saveDualModelConfig()">Save Cloud Choice</button>
+                    <button class="btn btn-secondary btn-sm" onclick="runModelTest(document.getElementById('select-extra-provider').value, document.getElementById('input-extra-model').value)">Test API</button>
+                  </div>
+                </div>
+                <div class="clean-list" id="cloud-models-list" style="margin-top:12px;"></div>
+              </div>
+            </div>
+            <div id="model-test-status" class="feedback-line"></div>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>API Keys Vault</h2>
+                <p class="muted">Keys are stored in your operating system's credential manager (Windows Credential Manager / macOS Keychain).</p>
+              </div>
+            </div>
+            <div class="cards-grid" id="api-keys-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: ACCOUNTS & TOOLS -->
+      <section class="view" id="view-connections">
+        <div class="stack">
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <h2>Personal Details &amp; Desktop Behavior</h2>
+              <span class="tag" id="desktop-shortcut-pill">Quick summon: Off (Permission required)</span>
+            </div>
+            <div class="three-col">
+              <div>
+                <label class="label">Your Name</label>
+                <input type="text" id="pref-user-name" placeholder="User">
+              </div>
+              <div>
+                <label class="label">Assistant Name</label>
+                <input type="text" id="pref-assistant-name" placeholder="ATLAS">
+              </div>
+              <div>
+                <label class="label">Morning Briefing Time</label>
+                <input type="time" id="pref-briefing-time" value="08:30">
+              </div>
+            </div>
+            <div class="btn-group" style="margin-top:12px; align-items:center;">
+              <label class="checkbox-pill" id="desktop-hotkey-row">
+                <input type="checkbox" id="pref-hotkey-enabled" onchange="handlePermissionSwitch('global_hotkey', this)">
+                <span>Enable global summon shortcut</span>
+              </label>
+              <select id="pref-hotkey-combo" onchange="onHotkeyComboChange(this.value)" style="width:170px;" aria-label="Global summon shortcut key combination">
+                <option value="Alt+Space">Alt + Space</option>
+                <option value="CommandOrControl+Shift+Space">Ctrl + Shift + Space</option>
+                <option value="CommandOrControl+Shift+A">Ctrl + Shift + A</option>
+              </select>
+              <label class="checkbox-pill" id="desktop-startup-row">
+                <input type="checkbox" id="pref-auto-launch" onchange="toggleAutoLaunchSetting(this.checked, this)">
+                <span>Launch ATLAS on PC startup</span>
+              </label>
+              <button class="btn btn-primary btn-sm" onclick="saveProfilePreferences()">Save preferences</button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>Google Account (Gmail &amp; Calendar)</h2>
+                  <p class="muted">Read emails, compose drafts, and sync calendar events. Sending email and deleting events require approval.</p>
+                </div>
+                <span class="tag" id="gmail-conn-badge">Not connected</span>
+              </div>
+              <p class="muted" style="margin-bottom:10px;">
+                Upload your Google Cloud Desktop OAuth JSON or paste credentials below (Redirect URI: <code>http://localhost:8080/oauth2callback</code>).
+              </p>
+              <div class="stack-sm">
+                <input type="text" id="gmail-client-id" placeholder="Google Client ID">
+                <input type="password" id="gmail-client-secret" placeholder="Google Client Secret">
+                <div class="btn-group">
+                  <button class="btn btn-secondary btn-sm" onclick="saveGmailClientCreds()">Save credentials</button>
+                  <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                    Import JSON
+                    <input type="file" accept=".json" style="display:none;" onchange="uploadGmailJson(event)">
+                  </label>
+                  <button class="btn btn-primary btn-sm" id="btn-gmail-connect" onclick="connectGmailFlow()">Connect Google</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-gmail-disconnect" onclick="disconnectGmailFlow()" style="display:none;">Disconnect</button>
+                </div>
+                <div id="gmail-feedback" class="feedback-line"></div>
+              </div>
+            </div>
+
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>Phone Messaging &amp; Calls</h2>
+                  <p class="muted">Message ATLAS remotely from Telegram or receive phone call reminders via Twilio.</p>
+                </div>
+              </div>
+              <div class="stack-sm">
+                <label class="checkbox-pill" style="width:fit-content;">
+                  <input type="checkbox" id="pref-telegram-enabled" onchange="toggleTelegramService(this.checked)">
+                  <span>Enable Telegram bot listener</span>
+                </label>
+                <input type="password" id="quick-tg-token" placeholder="Telegram Bot Token">
+                <input type="text" id="quick-tg-userid" placeholder="Allowed Telegram Chat ID (optional — auto-pairs)">
+                <input type="text" id="quick-twilio-sid" placeholder="Twilio Account SID">
+                <input type="password" id="quick-twilio-token" placeholder="Twilio Auth Token">
+                <div class="two-col" style="gap:8px;">
+                  <input type="text" id="quick-twilio-from" placeholder="Twilio From Number">
+                  <input type="text" id="quick-user-phone" placeholder="Your Phone Number">
+                </div>
+                <div>
+                  <button class="btn btn-primary btn-sm" onclick="saveRemoteComms()">Save messaging &amp; call settings</button>
+                </div>
+                <div id="comms-feedback" class="feedback-line"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>Tool Integrations (MCP Plugins)</h2>
+                <p class="muted">Turn built-in capabilities on or off, or attach custom third-party tool plugins.</p>
+              </div>
+            </div>
+            <div class="cards-grid" id="mcp-servers-list"></div>
+
+            <div class="subpanel" style="margin-top:16px;">
+              <h3 style="margin-bottom:8px;">Attach a Custom MCP Tool Server</h3>
+              <div class="four-col">
+                <input type="text" id="mcp-new-id" placeholder="Short ID (e.g. github)">
+                <input type="text" id="mcp-new-name" placeholder="Display name">
+                <input type="text" id="mcp-new-cmd" placeholder="Command (e.g. npx or python)">
+                <input type="text" id="mcp-new-args" placeholder="Arguments (space-separated)">
+              </div>
+              <button class="btn btn-secondary btn-sm" style="margin-top:10px;" onclick="addCustomMcp()">Attach integration</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: MEMORY & NOTES -->
+      <section class="view" id="view-memory">
+        <div class="two-col">
+          <div class="panel panel-pad">
+            <div class="panel-head"><h2>Saved Memories</h2></div>
+            <form class="row-form" onsubmit="addMemoryManual(event)">
+              <input type="text" id="new-memory-text" placeholder="Save a preference or fact for ATLAS to remember..." required>
+              <button type="submit" class="btn btn-primary btn-sm">Remember</button>
+            </form>
+            <div class="clean-list" id="memories-list"></div>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head"><h2>Notes</h2></div>
+            <form class="stack-sm" onsubmit="createNoteManual(event)" style="margin-bottom:14px;">
+              <input type="text" id="new-note-title" placeholder="Note title" required>
+              <textarea id="new-note-content" rows="2" placeholder="Write your note..." required></textarea>
+              <div>
+                <button type="submit" class="btn btn-primary btn-sm">Save note</button>
+              </div>
+            </form>
+            <div class="clean-list" id="notes-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 7: SMART HOME (TUYA / HAVELLS / WIFI BULBS & FANS) -->
+      <section class="view" id="view-smarthome">
+        <div class="stack">
+          <div class="banner" id="sh-perm-banner" style="display:none;">
+            <div>
+              <strong>Smart Home permission is currently off.</strong>
+              <span class="muted">Enable access so ATLAS can control your bulbs, fans, and plugs from voice, chat, or cards below.</span>
+            </div>
+            <div class="banner-actions">
+              <button class="btn btn-primary btn-sm" onclick="promptEnableSmartHome()">Allow Smart Home Control</button>
+            </div>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>Smart Home Devices</h2>
+                <p class="muted">Control Wi-Fi bulbs (Havells Glamax, Wipro, Syska), fans, and smart plugs. Try asking in chat: "Turn on bedroom bulb at 60% warm white".</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="syncSmartHomeDevices()">Scan &amp; Sync Wi-Fi</button>
+            </div>
+            <div class="cards-grid" id="smarthome-devices-grid"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>Connect Smart Life / Tuya Bulb</h2>
+                  <p class="muted">Pair Havells Glamax &amp; Tuya bulbs in the Smart Life app, enter Tuya IoT API keys once, and ATLAS syncs devices for fast local Wi-Fi control.</p>
+                </div>
+                <span class="tag" id="tuya-conn-badge">Demo Mode</span>
+              </div>
+              <div class="stack-sm">
+                <input type="text" id="tuya-access-id" placeholder="Tuya Access ID / Client ID">
+                <input type="password" id="tuya-access-secret" placeholder="Tuya Access Secret">
+                <div class="two-col" style="gap:8px;">
+                  <input type="text" id="tuya-user-uid" placeholder="Smart Life App UID or Device ID">
+                  <select id="tuya-region">
+                    <option value="in">India (openapi.tuyain.com)</option>
+                    <option value="us">Americas (openapi.tuyaus.com)</option>
+                    <option value="eu">Europe (openapi.tuyaeu.com)</option>
+                    <option value="sg">Singapore / SEA</option>
+                  </select>
+                </div>
+                <div>
+                  <button class="btn btn-primary btn-sm" onclick="saveAndSyncTuya()">Save Keys &amp; Sync Devices</button>
+                </div>
+                <div id="smarthome-sync-feedback" class="feedback-line"></div>
+              </div>
+            </div>
+
+            <div class="panel panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>Add Bulb or Fan Manually</h2>
+                  <p class="muted">Add a device directly by local Wi-Fi IP + Tuya Local Key (no cloud keys required at runtime).</p>
+                </div>
+              </div>
+              <form class="stack-sm" onsubmit="addSmartHomeDevice(event)">
+                <div class="two-col" style="gap:8px;">
+                  <input type="text" id="sh-add-name" placeholder="Name (e.g. Havells Bedroom Bulb)" required>
+                  <input type="text" id="sh-add-room" placeholder="Room (e.g. Bedroom)" value="Bedroom">
+                </div>
+                <div class="two-col" style="gap:8px;">
+                  <select id="sh-add-cat">
+                    <option value="light">Smart Bulb / Light</option>
+                    <option value="fan">Ceiling / Smart Fan</option>
+                    <option value="switch">Smart Plug / Switch</option>
+                  </select>
+                  <input type="text" id="sh-add-id" placeholder="Tuya Device ID (leave blank for Demo)">
+                </div>
+                <div class="two-col" style="gap:8px;">
+                  <input type="text" id="sh-add-ip" placeholder="Wi-Fi IP (e.g. 192.168.1.45)">
+                  <input type="password" id="sh-add-key" placeholder="Tuya Local Key">
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-secondary btn-sm">Add Device</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Action Confirmation Dialog -->
+  <div class="dialog-backdrop" id="gate-modal">
+    <div class="dialog-card">
+      <div class="dialog-header">
+        <span class="warn-label">Action Approval Required</span>
+        <h3>Confirm before ATLAS proceeds</h3>
+        <p class="muted">This action affects your system or sends external communication. Review the details below.</p>
+      </div>
+      <pre class="code-preview" id="gate-details"></pre>
+      <div class="dialog-footer">
+        <button class="btn btn-secondary" onclick="resolveGateDecision('denied')">Deny</button>
+        <button class="btn btn-danger" onclick="resolveGateDecision('approved')">Approve &amp; Run</button>
       </div>
     </div>
   </div>
 
-  <!-- Academic Acceptance Test Matrix Modal (37 / 37 Tests) -->
-  <div class="modal-overlay" id="matrix-modal">
-    <div class="modal-dialog matrix-dialog">
-      <div class="matrix-modal-header">
-        <div class="matrix-title-group">
-          <h2>Academic Acceptance Test Matrix</h2>
-          <p>Empirical evidence across Phases 0–7: 37 Verified Test Cases (100% Pass Rate)</p>
+  <!-- Guided Onboarding Wizard for First-Time Desktop Users -->
+  <div class="dialog-backdrop" id="onboarding-modal">
+    <div class="dialog-card wizard-card">
+      <div class="wizard-steps-bar">
+        <span class="wiz-step active" id="wiz-ind-1">1. Profile</span>
+        <span class="wiz-step" id="wiz-ind-2">2. PC Permissions</span>
+        <span class="wiz-step" id="wiz-ind-3">3. Local &amp; Cloud AI</span>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="wiz-pane active" id="wiz-pane-1">
+        <h3>Welcome to ATLAS</h3>
+        <p class="muted">Let's personalize your desktop assistant before you start.</p>
+        <div class="stack-sm" style="margin-top:14px;">
+          <div>
+            <label class="label">What should ATLAS call you?</label>
+            <input type="text" id="wiz-user-name" placeholder="Your name">
+          </div>
+          <div>
+            <label class="label">Assistant name</label>
+            <input type="text" id="wiz-assistant-name" value="ATLAS">
+          </div>
         </div>
-        <button class="close-modal-btn" onclick="closeTestMatrixModal()">&times;</button>
-      </div>
-
-      <div class="matrix-stats-banner">
-        <div class="stat-pill"><span class="stat-num">37</span> Total Tests</div>
-        <div class="stat-pill success"><span class="stat-num">37</span> Passed</div>
-        <div class="stat-pill"><span class="stat-num">0</span> Failed</div>
-        <div class="stat-pill highlight"><span class="stat-num">100%</span> Empirical Pass Rate</div>
-      </div>
-
-      <div class="matrix-filter-bar">
-        <input 
-          type="text" 
-          id="matrix-search" 
-          placeholder="Filter tests by ID, component, or keyword..." 
-          oninput="filterMatrixTable()"
-        />
-        <div class="filter-chips">
-          <button class="filter-chip active" onclick="setMatrixFilter('ALL')">All (37)</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 0')">Phase 0</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 1')">Phase 1</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 2')">Phase 2</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 3')">Phase 3</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 4')">Phase 4</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 5')">Phase 5</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 6')">Phase 6</button>
-          <button class="filter-chip" onclick="setMatrixFilter('Phase 7')">Phase 7</button>
+        <div class="dialog-footer" style="margin-top:18px;">
+          <button class="btn btn-ghost" onclick="closeOnboarding(false)">Skip for now</button>
+          <button class="btn btn-primary" onclick="goWizardStep(2)">Next: System Access</button>
         </div>
       </div>
 
-      <div class="matrix-table-container">
-        <table class="matrix-table" id="matrix-table">
-          <thead>
-            <tr>
-              <th>Test ID</th>
-              <th>Phase</th>
-              <th>Component</th>
-              <th>Test Specification</th>
-              <th>Empirical Benchmark / Output</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="matrix-table-body">
-            <!-- Injected via JavaScript -->
-          </tbody>
-        </table>
+      <!-- Step 2: Explicit System Permissions Request -->
+      <div class="wiz-pane" id="wiz-pane-2">
+        <h3>Grant PC System Permissions</h3>
+        <p class="muted">Choose what ATLAS is allowed to access on your computer. You can change any of these later in PC Health &amp; Access.</p>
+        <div class="stack-sm" style="margin-top:12px;">
+          <label class="wiz-check">
+            <input type="checkbox" id="wiz-perm-metrics" checked>
+            <div>
+              <strong>PC Health &amp; Hardware Metrics</strong>
+              <div class="muted">Monitor CPU, RAM, disk space, battery, and running apps.</div>
+            </div>
+          </label>
+          <label class="wiz-check">
+            <input type="checkbox" id="wiz-perm-files">
+            <div>
+              <strong>Search &amp; Read Approved Folders</strong>
+              <div class="muted">Locate and read files strictly inside folders you pick.</div>
+            </div>
+          </label>
+          <label class="wiz-check">
+            <input type="checkbox" id="wiz-perm-write">
+            <div>
+              <strong>Create Folders &amp; Open Apps</strong>
+              <div class="muted">Allow creating folders in approved paths and launching installed apps (with gate check).</div>
+            </div>
+          </label>
+          <label class="wiz-check">
+            <input type="checkbox" id="wiz-perm-hotkey">
+            <div>
+              <strong>Global Quick-Summon Shortcut (Alt+Space)</strong>
+              <div class="muted">Allow ATLAS to register a system-wide shortcut to summon or hide the app from anywhere.</div>
+            </div>
+          </label>
+          <label class="wiz-check">
+            <input type="checkbox" id="wiz-perm-admin">
+            <div>
+              <strong>Allow Administrator Elevation Prompt (Optional)</strong>
+              <div class="muted">Lets ATLAS ask Windows UAC / system password when root/admin tasks are approved.</div>
+            </div>
+          </label>
+        </div>
+        <div class="dialog-footer" style="margin-top:18px;">
+          <button class="btn btn-secondary" onclick="goWizardStep(1)">Back</button>
+          <button class="btn btn-primary" onclick="saveWizardPermissions()">Save &amp; Continue</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Local LLM + Extra Cloud API -->
+      <div class="wiz-pane" id="wiz-pane-3">
+        <h3>Choose Your Local AI &amp; Optional Cloud API</h3>
+        <p class="muted" id="wiz-hw-hint">Checking your computer hardware...</p>
+        <div class="stack-sm" style="margin-top:12px;">
+          <div>
+            <label class="label">Main Local Model (Ollama — Offline &amp; Free)</label>
+            <input type="text" id="wiz-local-model" value="qwen2.5:3b">
+          </div>
+          <div>
+            <label class="label">Optional Extra Cloud API Provider (for heavy tasks)</label>
+            <select id="wiz-api-provider">
+              <option value="groq">Groq (Fast Free Tier)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic Claude</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Optional API Key (stored safely in OS Keyring)</label>
+            <input type="password" id="wiz-api-key" placeholder="Leave blank if using only Local AI">
+          </div>
+        </div>
+        <div class="dialog-footer" style="margin-top:18px;">
+          <button class="btn btn-secondary" onclick="goWizardStep(2)">Back</button>
+          <button class="btn btn-primary" onclick="finishOnboarding()">Finish Setup</button>
+        </div>
       </div>
     </div>
-  </div>
-
-  <!-- Audio Waveform Playing Overlay Indicator -->
-  <div class="audio-toast" id="audio-toast">
-    <div class="waveform-anim">
-      <span></span><span></span><span></span><span></span><span></span>
-    </div>
-    <span id="audio-toast-text">Piper ONNX Voice Synthesizing...</span>
   </div>
 
   <script src="app.js"></script>

@@ -52,6 +52,50 @@ function getStoredGmailToken(): { access_token?: string; refresh_token?: string 
   }
 }
 
+function refreshGoogleToken(): { access_token?: string; refresh_token?: string } | null {
+  try {
+    const pythonCmd = process.platform === "win32" ? "python" : "python3";
+    const stdout = execFileSync(
+      pythonCmd,
+      [
+        "-c",
+        "from orchestrator.auth.gmail_auth import refresh_google_token; import json; t = refresh_google_token(); print(json.dumps(t) if t else 'null')",
+      ],
+      { encoding: "utf-8", timeout: 8000 }
+    );
+    return JSON.parse(stdout.trim());
+  } catch {
+    return null;
+  }
+}
+
+async function googleFetchWithRefresh(url: string, init: RequestInit = {}): Promise<Response> {
+  const token = getStoredGmailToken();
+  if (!token || !token.access_token) {
+    const err: any = new Error("Gmail authorization missing. Please connect your Gmail account from Settings.");
+    err.reason = "auth_expired";
+    throw err;
+  }
+
+  const doReq = (accessToken: string) =>
+    fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers || {}),
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+  let resp = await doReq(token.access_token);
+  if (resp.status === 401 && token.refresh_token) {
+    const refreshed = refreshGoogleToken();
+    if (refreshed?.access_token) {
+      resp = await doReq(refreshed.access_token);
+    }
+  }
+  return resp;
+}
+
 /**
  * Formats an RFC 2822 email message and base64url-encodes it.
  */
@@ -99,6 +143,28 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             draft_id: { type: "string", description: "Unique identifier of the existing draft to send." },
           },
           required: ["draft_id"],
+        },
+      },
+      {
+        name: "list_emails",
+        description: "Lists recent or unread emails from Gmail inbox matching an optional Gmail search query.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "Gmail query (e.g. 'is:unread', 'from:boss@company.com')." },
+            max_results: { type: "number", description: "Max emails to list (default 5, max 15)." },
+          },
+        },
+      },
+      {
+        name: "read_email",
+        description: "Reads the subject, sender, and body text of a specific email message by message_id.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            message_id: { type: "string", description: "Gmail message ID returned by list_emails." },
+          },
+          required: ["message_id"],
         },
       },
     ],
@@ -149,20 +215,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           };
         }
 
-        const token = getStoredGmailToken();
-        if (!token || !token.access_token) {
-          const err: any = new Error("Gmail authorization missing. Please connect your Gmail account from Settings.");
-          err.reason = "auth_expired";
-          throw err;
-        }
-
         const rawMessage = encodeRFC2822Message(to, subject, body);
-        const resp = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+        const resp = await googleFetchWithRefresh("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token.access_token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: {
               raw: rawMessage,
@@ -272,19 +328,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           };
         }
 
-        const token = getStoredGmailToken();
-        if (!token || !token.access_token) {
-          const err: any = new Error("Gmail authorization missing. Please connect your Gmail account from Settings.");
-          err.reason = "auth_expired";
-          throw err;
-        }
-
-        const resp = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts/send", {
+        const resp = await googleFetchWithRefresh("https://gmail.googleapis.com/gmail/v1/users/me/drafts/send", {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token.access_token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id: draftId,
           }),
@@ -339,6 +385,127 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             }),
           },
         ],
+      };
+    }
+  }
+
+  // 3. LIST EMAILS TOOL (read_only)
+  if (name === "list_emails") {
+    const query = (args?.query as string)?.trim() || "in:inbox";
+    const maxResults = Math.min(15, Math.max(1, Number(args?.max_results || 5)));
+
+    try {
+      const listOperation = async () => {
+        if (process.env.ATLAS_SIMULATE_GMAIL === "true") {
+          return {
+            query,
+            messages: [
+              { id: "msg_sim_1", from: "advisor@university.edu", subject: "Capstone Review Schedule", snippet: "Please share your updated ATLAS architecture demo link before Friday." },
+              { id: "msg_sim_2", from: "github@noreply.github.com", subject: "[atlas] Workflow check completed", snippet: "All automated checks passed on branch main." },
+            ],
+          };
+        }
+
+        const listUrl = `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=${maxResults}`;
+        const listResp = await googleFetchWithRefresh(listUrl);
+        if (listResp.status === 401 || listResp.status === 403) {
+          const err: any = new Error("Gmail authorization expired or missing read scope. Reconnect Gmail in Settings.");
+          err.reason = "auth_expired";
+          throw err;
+        }
+        if (!listResp.ok) {
+          throw new Error(`Gmail list failed (HTTP ${listResp.status})`);
+        }
+        const listData = (await listResp.json()) as any;
+        const rawIds: Array<{ id: string }> = listData.messages || [];
+
+        const messages = [];
+        for (const item of rawIds.slice(0, maxResults)) {
+          const msgResp = await googleFetchWithRefresh(
+            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${item.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`
+          );
+          if (msgResp.ok) {
+            const msgJson = (await msgResp.json()) as any;
+            const headers: Array<{ name: string; value: string }> = msgJson.payload?.headers || [];
+            const headerMap: Record<string, string> = {};
+            for (const h of headers) headerMap[h.name.toLowerCase()] = h.value;
+            messages.push({
+              id: msgJson.id,
+              from: headerMap["from"] || "Unknown",
+              subject: headerMap["subject"] || "(No Subject)",
+              date: headerMap["date"] || "",
+              snippet: msgJson.snippet || "",
+            });
+          }
+        }
+        return { query, count: messages.length, messages };
+      };
+
+      const result = await withTimeout(listOperation(), 10000, "list_emails");
+      return {
+        content: [{ type: "text", text: JSON.stringify({ status: "success", data: result, duration_ms: Date.now() - startTime }) }],
+      };
+    } catch (err: any) {
+      const isAuth = err?.reason === "auth_expired";
+      return {
+        isError: true,
+        content: [{ type: "text", text: JSON.stringify({ status: "error", reason: isAuth ? "auth_expired" : "list_failed", message: err?.message || "Failed to list emails", retryable: !isAuth }) }],
+      };
+    }
+  }
+
+  // 4. READ EMAIL TOOL (read_only)
+  if (name === "read_email") {
+    const messageId = (args?.message_id as string)?.trim() || "";
+    if (!messageId) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: JSON.stringify({ status: "error", reason: "invalid_input", message: "Missing message_id.", retryable: false }) }],
+      };
+    }
+    try {
+      const readOp = async () => {
+        if (process.env.ATLAS_SIMULATE_GMAIL === "true") {
+          return { id: messageId, from: "advisor@university.edu", subject: "Capstone Review Schedule", body: "Please share your updated ATLAS architecture demo link before Friday." };
+        }
+        const resp = await googleFetchWithRefresh(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`);
+        if (resp.status === 401 || resp.status === 403) {
+          const err: any = new Error("Gmail authorization expired. Reconnect Gmail in Settings.");
+          err.reason = "auth_expired";
+          throw err;
+        }
+        if (!resp.ok) throw new Error(`Gmail read failed (HTTP ${resp.status})`);
+        const msgJson = (await resp.json()) as any;
+        const headers: Array<{ name: string; value: string }> = msgJson.payload?.headers || [];
+        const headerMap: Record<string, string> = {};
+        for (const h of headers) headerMap[h.name.toLowerCase()] = h.value;
+
+        let bodyText = msgJson.snippet || "";
+        const decodeB64 = (d: string) => Buffer.from(d.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
+        if (msgJson.payload?.body?.data) {
+          bodyText = decodeB64(msgJson.payload.body.data);
+        } else if (Array.isArray(msgJson.payload?.parts)) {
+          const plainPart = msgJson.payload.parts.find((p: any) => p.mimeType === "text/plain" && p.body?.data);
+          if (plainPart) bodyText = decodeB64(plainPart.body.data);
+        }
+        return {
+          id: msgJson.id,
+          from: headerMap["from"] || "Unknown",
+          to: headerMap["to"] || "",
+          subject: headerMap["subject"] || "(No Subject)",
+          date: headerMap["date"] || "",
+          body: bodyText.slice(0, 4000),
+        };
+      };
+      const result = await withTimeout(readOp(), 10000, "read_email");
+      return {
+        content: [{ type: "text", text: JSON.stringify({ status: "success", data: result, duration_ms: Date.now() - startTime }) }],
+      };
+    } catch (err: any) {
+      const isAuth = err?.reason === "auth_expired";
+      return {
+        isError: true,
+        content: [{ type: "text", text: JSON.stringify({ status: "error", reason: isAuth ? "auth_expired" : "read_failed", message: err?.message || "Failed to read email", retryable: !isAuth }) }],
       };
     }
   }
