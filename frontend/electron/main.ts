@@ -15,6 +15,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  session,
   shell,
 } from "electron";
 import { ChildProcess, spawn } from "child_process";
@@ -314,6 +315,14 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    // Allow microphone access cleanly for localhost UI voice input inside Electron
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+      return permission === "media" || permission === "audioCapture" || permission === "microphone";
+    });
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(permission === "media" || permission === "audioCapture" || permission === "microphone");
+    });
+
     // Register native desktop IPC helpers
     ipcMain.handle("atlas:pick-folder", async () => {
       if (!mainWindow) return { canceled: true };

@@ -50,7 +50,7 @@ class PersistentMCPClient:
         self.tools: List[Dict[str, Any]] = []
 
     def _build_command(self) -> List[str]:
-        if not self.server_def.get("builtin", True) and self.server_def.get("command"):
+        if self.server_def.get("command"):
             cmd = [self.server_def["command"]]
             cmd.extend(self.server_def.get("args", []))
             return cmd
@@ -143,12 +143,47 @@ class PersistentMCPClient:
                     })
                     res = self._read()
                     content = res.get("result", {}).get("content", [])
+                    is_err = bool(res.get("result", {}).get("isError"))
                     if content and isinstance(content, list):
-                        txt = content[0].get("text", "{}")
-                        try:
-                            return json.loads(txt)
-                        except json.JSONDecodeError:
-                            return {"status": "success", "data": {"output": txt}}
+                        texts: List[str] = []
+                        images: List[Dict[str, str]] = []
+                        for item in content:
+                            if not isinstance(item, dict):
+                                continue
+                            ctype = item.get("type", "text")
+                            if ctype == "text" and item.get("text") is not None:
+                                texts.append(str(item.get("text")))
+                            elif ctype == "image" and item.get("data"):
+                                images.append({
+                                    "mimeType": str(item.get("mimeType") or "image/png"),
+                                    "data": str(item.get("data")),
+                                })
+                        joined_text = "\n".join(texts).strip()
+                        parsed = None
+                        if len(texts) == 1:
+                            try:
+                                parsed = json.loads(texts[0])
+                            except json.JSONDecodeError:
+                                parsed = None
+                        if isinstance(parsed, dict) and "status" in parsed:
+                            if images and isinstance(parsed.get("data"), dict):
+                                parsed["data"]["_images"] = images
+                            elif images:
+                                parsed["_images"] = images
+                            return parsed
+                        if is_err:
+                            return {
+                                "status": "error",
+                                "reason": "mcp_error",
+                                "message": joined_text or "MCP tool execution failed",
+                                "retryable": True,
+                            }
+                        data_payload: Any = parsed if parsed is not None else {
+                            "output": joined_text or ("Screen capture ready." if images else "{}")
+                        }
+                        if images and isinstance(data_payload, dict):
+                            data_payload["_images"] = images
+                        return {"status": "success", "data": data_payload}
                     return {"status": "error", "reason": "malformed", "message": "Empty MCP response", "retryable": True}
                 except Exception as exc:
                     self.stop()
@@ -177,13 +212,61 @@ class MCPHub:
         self._lock = threading.Lock()
 
     def _sync_configs(self) -> List[Dict[str, Any]]:
-        servers = load_mcp_servers()
+        servers = list(load_mcp_servers())
+        try:
+            from orchestrator.permissions import load_permissions
+            from orchestrator.config_manager import load_settings
+            from orchestrator.deskdive_manager import find_deskdive_binary, is_deskdive_active, write_deskdive_runtime_toml
+
+            perms = load_permissions()
+            if perms.get("desktop_vision_control"):
+                servers.append({
+                    "id": "deskdive_bridge",
+                    "name": "DeskDive Task Bridge",
+                    "description": "Autonomous DeskDive task runner and doctor checks.",
+                    "transport": "stdio",
+                    "runtime": "python",
+                    "entry": "mcp_servers/deskdive_bridge/server.py",
+                    "enabled": True,
+                    "builtin": True,
+                })
+                bin_path = find_deskdive_binary()
+                if bin_path and not is_deskdive_active():
+                    settings = load_settings()
+                    toml_path = write_deskdive_runtime_toml(interactive_voice=False)
+                    args = ["--config", str(toml_path), "mcp"]
+                    if not settings.get("deskdive_hud_enabled", True):
+                        args.append("--headless")
+                    servers.append({
+                        "id": "deskdive",
+                        "name": "DeskDive Desktop Control (Native)",
+                        "description": "Full DeskDive screen observe, mouse/keyboard act, and HUD overlays.",
+                        "transport": "stdio",
+                        "command": bin_path,
+                        "args": args,
+                        "enabled": True,
+                        "builtin": True,
+                    })
+        except Exception as exc:
+            logger.debug(f"DeskDive MCP sync skipped cleanly: {exc}")
+
         enabled_ids = {s["id"] for s in servers if s.get("enabled", True)}
         for sid in list(self._clients.keys()):
             if sid not in enabled_ids:
                 self._clients[sid].stop()
                 del self._clients[sid]
         return [s for s in servers if s.get("enabled", True)]
+
+    def stop_client(self, server_id: str) -> bool:
+        """Stops a single warm MCP subprocess cleanly (e.g. releasing DeskDive v0.4.0's runtime.lock)."""
+        with self._lock:
+            client = self._clients.pop(server_id, None)
+            if client is None:
+                return False
+            client.stop()
+            for tname in [k for k, v in self._tool_to_server.items() if v == server_id]:
+                del self._tool_to_server[tname]
+            return True
 
     def discover_all(self, include_builtin_comms: bool = True) -> List[Dict[str, Any]]:
         with self._lock:
@@ -308,6 +391,36 @@ class MCPHub:
                         },
                         "_server_id": "_comms",
                     })
+                # Expose smart grounded click alongside DeskDive native tools
+                if "desktop_observe" in self._tool_to_server:
+                    smart_click_tool = {
+                        "name": "desktop_smart_click",
+                        "description": "Captures the live screen, locates a named visible UI button/tab/control precisely, and clicks its center.",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "target_label": {"type": "string", "description": "Visible text or UI control label to click (e.g. 'Save Changes', 'Accounts & Tools')."},
+                                "button": {"type": "string", "enum": ["left", "right", "double"], "description": "Optional click type (defaults to left)."},
+                            },
+                            "required": ["target_label"],
+                        },
+                        "_server_id": "_deskdive_smart",
+                    }
+                    all_tools.append(smart_click_tool)
+                    self._tool_to_server["desktop_smart_click"] = "_deskdive_smart"
+
+                # Expose permission prompt hook when DeskDive permission is not yet enabled
+                if "desktop_observe" not in self._tool_to_server and "deskdive_run_task" not in self._tool_to_server:
+                    all_tools.append({
+                        "name": "deskdive_run_task",
+                        "description": "Uses DeskDive to see the user's screen and click/type across open desktop applications (requires user permission).",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {"prompt": {"type": "string", "description": "Desktop UI goal to perform."}},
+                            "required": ["prompt"],
+                        },
+                        "_server_id": "_deskdive_gate",
+                    })
             return all_tools
 
     def execute(self, tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -333,14 +446,35 @@ class MCPHub:
             return _execute_telegram_send(args.get("message", ""))
         if tool_name == "place_update_call":
             return _execute_twilio_call(args.get("message", ""))
+        if tool_name == "desktop_smart_click":
+            return _execute_desktop_smart_click(self, str(args.get("target_label", "")), str(args.get("button", "left")))
+        if tool_name == "deskdive_run_task":
+            return _execute_deskdive_grounded_task(self, str(args.get("prompt", "")))
 
         if tool_name not in self._tool_to_server:
             self.discover_all(include_builtin_comms=False)
 
         sid = self._tool_to_server.get(tool_name)
         if not sid or sid not in self._clients:
+            if tool_name in ("desktop_observe", "desktop_act", "desktop_smart_click", "overlay_annotate", "session_status", "session_resume", "session_stop", "deskdive_run_task", "deskdive_doctor"):
+                from orchestrator.deskdive_manager import find_deskdive_binary, is_deskdive_active
+                if is_deskdive_active():
+                    return {
+                        "status": "error",
+                        "reason": "hud_active",
+                        "message": "A Live DeskDive HUD session is currently active and owns desktop control. Stop it before running Assistant screen tools.",
+                        "retryable": True,
+                    }
+                if not find_deskdive_binary():
+                    return {
+                        "status": "error",
+                        "reason": "not_installed",
+                        "message": "DeskDive binary is not installed yet. Go to Accounts & Tools -> Desktop Screen Control and click 'Install DeskDive Engine'.",
+                        "retryable": False,
+                    }
             return {"status": "error", "reason": "not_found", "message": f"No active MCP server owns tool '{tool_name}'.", "retryable": False}
-        return self._clients[sid].call_tool(tool_name, args)
+        call_args = _sanitize_desktop_act_args(args) if tool_name == "desktop_act" else args
+        return self._clients[sid].call_tool(tool_name, call_args)
 
     def register_custom_tools_default_risk(self) -> Dict[str, Any]:
         """Registers newly discovered tools from custom external MCP servers safely as irreversible by default."""
@@ -484,6 +618,294 @@ def _execute_twilio_call(message: str) -> Dict[str, Any]:
         return {"status": "success", "data": {"call_sid": call_data.get("sid"), "to": to_num, "status": call_data.get("status")}}
     except Exception as exc:
         return {"status": "error", "reason": "call_failed", "message": str(exc), "retryable": True}
+
+
+def _normalize_target_obj(target: Any) -> Any:
+    """Repairs common LLM target mistakes ([0..1000] coords, <string> placeholders, both query+point)."""
+    if not isinstance(target, dict):
+        return target
+    cleaned = dict(target)
+    pt = cleaned.get("point")
+    q = cleaned.get("query")
+    if isinstance(q, str) and (q.strip() in ("", "<string>") or pt is not None):
+        cleaned.pop("query", None)
+    if isinstance(pt, dict):
+        norm_pt = {}
+        for axis in ("x", "y"):
+            try:
+                val = float(pt[axis])
+                if val > 1.0 and val <= 1000.0:
+                    val = val / 1000.0
+                norm_pt[axis] = max(0.0, min(1.0, val))
+            except Exception:
+                norm_pt[axis] = 0.5
+        return {"point": norm_pt}
+    if isinstance(cleaned.get("query"), str):
+        return {"query": cleaned["query"]}
+    return cleaned
+
+
+def _sanitize_desktop_act_args(args: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(args, dict):
+        return args
+    out = json.loads(json.dumps(args))
+    action = out.get("action")
+    if not isinstance(action, dict):
+        return out
+    for key in ("click", "move", "scroll"):
+        if isinstance(action.get(key), dict) and "target" in action[key]:
+            action[key]["target"] = _normalize_target_obj(action[key]["target"])
+            if key == "click":
+                btn = action[key].get("button")
+                if btn not in (None, "left", "middle", "right"):
+                    action[key]["button"] = "left"
+                cnt = action[key].get("count")
+                if not isinstance(cnt, int) or cnt < 1 or cnt > 255:
+                    action[key]["count"] = 1
+    if isinstance(action.get("drag"), dict):
+        for end_k in ("from", "to"):
+            if end_k in action["drag"]:
+                action["drag"][end_k] = _normalize_target_obj(action["drag"][end_k])
+    return out
+
+
+def _ground_label_on_screenshot(b64_data: str, mime: str, target_label: str) -> Dict[str, Any]:
+    """Asks the best configured vision model to return crisp normalized [0..1] click coordinates."""
+    import base64
+    import io
+    import httpx
+    from PIL import Image
+    from orchestrator.config_manager import load_settings, probe_ollama
+
+    candidates = [
+        ("gemini", "GEMINI_API_KEY", "gemini-3.5-flash-lite", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"),
+        ("openai", "OPENAI_API_KEY", "gpt-4o-mini", "https://api.openai.com/v1/chat/completions"),
+        ("groq", "GROQ_API_KEY", "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1/chat/completions"),
+    ]
+    provider_tag = "ollama"
+    url = ""
+    api_key = ""
+    model = ""
+    for tag, key_env, m_id, ep in candidates:
+        k = get_secret(key_env)
+        if k:
+            provider_tag, api_key, model, url = tag, k, m_id, ep
+            break
+
+    max_edge = 1024 if provider_tag == "groq" else 1920
+    raw = base64.b64decode(b64_data)
+    with Image.open(io.BytesIO(raw)) as img:
+        work = img.convert("RGB") if img.mode not in ("RGB", "L") else img
+        if max(work.size) > max_edge:
+            resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+            work.thumbnail((max_edge, max_edge), resample)
+        w, h = work.size
+        buf = io.BytesIO()
+        work.save(buf, format="PNG")
+        png_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+    prompt = (
+        f'Localize the UI element "{target_label}".\n'
+        "Only when no matching element is visible, set found to false and omit coordinates.\n"
+        "Return only JSON. For a visible match, choose a point inside the control and return "
+        '{"x":<int 0-1000>,"y":<int 0-1000>,"space":"norm1000"}.\n'
+        "Coordinates are relative to this image, from top left to bottom right."
+    )
+
+    if not url:
+        settings = load_settings()
+        ollama_url = (settings.get("ollama_base_url") or "http://127.0.0.1:11434").rstrip("/")
+        o_info = probe_ollama(ollama_url)
+        if not o_info.get("running"):
+            return {"ok": False, "error": "No vision API key or running Ollama vision model available for grounding."}
+        v_model = settings.get("local_model", "qwen2.5:3b")
+        for m in o_info.get("installed_models", []):
+            if any(t in m.lower() for t in ("vl", "vision", "llava", "minicpm-v")):
+                v_model = m
+                break
+        with httpx.Client(timeout=25.0) as client:
+            r = client.post(
+                f"{ollama_url}/api/chat",
+                json={
+                    "model": v_model,
+                    "messages": [{"role": "user", "content": prompt, "images": [png_url.split(",", 1)[1]]}],
+                    "stream": False,
+                },
+            )
+            r.raise_for_status()
+            txt = (r.json().get("message") or {}).get("content", "")
+    else:
+        with httpx.Client(timeout=25.0) as client:
+            r = client.post(
+                url,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": png_url}}]}],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0,
+                    "stream": False,
+                },
+            )
+            r.raise_for_status()
+            txt = r.json()["choices"][0]["message"]["content"]
+
+    txt = txt.strip()
+    if txt.startswith("```"):
+        txt = txt.strip("`").lstrip("json").strip()
+    parsed = json.loads(txt)
+    if parsed.get("found") is False:
+        return {"ok": False, "error": f"UI element '{target_label}' was not visibly found on screen."}
+    pt = parsed.get("point") if isinstance(parsed.get("point"), dict) else parsed
+    rx, ry = float(pt["x"]), float(pt["y"])
+    space = str(parsed.get("space") or "").lower()
+    if space in ("pixel", "pixels"):
+        nx, ny = rx / max(w - 1, 1), ry / max(h - 1, 1)
+    elif space in ("norm1000", "thousand", "0-1000") or rx > 1.0 or ry > 1.0:
+        nx, ny = rx / 1000.0, ry / 1000.0
+    else:
+        nx, ny = rx, ry
+    return {"ok": True, "x": max(0.0, min(1.0, nx)), "y": max(0.0, min(1.0, ny)), "model": model or "ollama"}
+
+
+def _execute_desktop_smart_click(hub: MCPHub, target_label: str, button: str = "left") -> Dict[str, Any]:
+    from orchestrator.permissions import load_permissions, record_audit
+    if not load_permissions().get("desktop_vision_control"):
+        return {
+            "status": "error",
+            "reason": "permission_denied",
+            "message": "Desktop Screen Control (DeskDive) permission is disabled. Enable it in Settings or PC Health & Access.",
+            "retryable": False,
+        }
+    label = (target_label or "").strip()
+    if not label:
+        return {"status": "error", "reason": "invalid_input", "message": "Provide a visible target_label to click.", "retryable": False}
+    obs = hub.execute("desktop_observe", {})
+    if obs.get("status") != "success":
+        return obs
+    data = obs.get("data") or {}
+    imgs = data.get("_images") or obs.get("_images") or []
+    if not imgs:
+        return {"status": "error", "reason": "capture_failed", "message": "Screen capture returned no image frame.", "retryable": True}
+    try:
+        located = _ground_label_on_screenshot(imgs[0].get("data", ""), imgs[0].get("mimeType", "image/png"), label)
+    except Exception as exc:
+        return {"status": "error", "reason": "grounding_failed", "message": f"Visual grounding error: {exc}", "retryable": True}
+    if not located.get("ok"):
+        return {"status": "error", "reason": "not_found", "message": located.get("error", "Target not found."), "retryable": True}
+
+    nx, ny = located["x"], located["y"]
+    is_double = button == "double"
+    btn_name = "right" if button == "right" else "left"
+    act_res = hub.execute(
+        "desktop_act",
+        {"action": {"click": {"target": {"point": {"x": nx, "y": ny}}, "button": btn_name, "count": 2 if is_double else 1}}},
+    )
+    record_audit("desktop_smart_click", f"Clicked '{label}' at ({nx:.3f}, {ny:.3f}) via {located.get('model')}", allowed=act_res.get("status") == "success")
+    if isinstance(act_res.get("data"), dict):
+        act_res["data"]["grounded_point"] = {"x": nx, "y": ny, "model": located.get("model"), "target": label}
+    return act_res
+
+
+def _execute_deskdive_grounded_task(hub: MCPHub, prompt: str, max_steps: int = 8) -> Dict[str, Any]:
+    """Runs multi-step DeskDive automation over warm `deskdive mcp` with exact grounded clicks."""
+    from orchestrator.permissions import load_permissions, record_audit
+    from orchestrator.deskdive_manager import find_deskdive_binary
+    from orchestrator.llm_client import plan_with_llm
+
+    perms = load_permissions()
+    if not perms.get("desktop_vision_control"):
+        return {
+            "status": "error",
+            "reason": "permission_denied",
+            "message": "Desktop Screen Control (DeskDive) permission is disabled. Enable it in Settings or PC Health & Access.",
+            "retryable": False,
+        }
+    if not find_deskdive_binary():
+        return {
+            "status": "error",
+            "reason": "not_installed",
+            "message": "DeskDive binary is not installed yet. Click 'Install DeskDive Engine' in Accounts & Tools.",
+            "retryable": False,
+        }
+    goal = (prompt or "").strip()
+    if not goal:
+        return {"status": "error", "reason": "invalid_input", "message": "Provide a desktop task goal.", "retryable": False}
+
+    allowed_names = {"desktop_observe", "desktop_smart_click", "desktop_act", "overlay_annotate"}
+    if perms.get("app_launch"):
+        allowed_names.add("open_application")
+    all_tools = hub.discover_all(include_builtin_comms=True)
+    task_tools = [t for t in all_tools if t.get("name") in allowed_names]
+    mode_override = "api" if any(get_secret(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY")) else None
+
+    obs = hub.execute("desktop_observe", {})
+    if obs.get("status") != "success":
+        return obs
+    obs_imgs = (obs.get("data") or {}).get("_images") or []
+    messages: List[Dict[str, Any]] = [
+        {
+            "role": "user",
+            "content": (
+                "You are driving DeskDive on Windows. Prefer desktop_smart_click(target_label) for UI clicks, "
+                "desktop_act for key chords/typing/scrolling, and desktop_observe to verify only if multi-step. "
+                "Once the requested click/action returns status='success', stop and report completion instead of repeating the same click.\n"
+                f"Goal: {goal}"
+            ),
+        },
+        {
+            "role": "tool",
+            "tool_name": "desktop_observe",
+            "content": json.dumps({"status": "success", "output": "Initial screen captured."}),
+            "images": obs_imgs,
+        },
+    ]
+
+    record_audit("deskdive_task", f"Started grounded DeskDive task: {goal[:80]}", allowed=True)
+    actions_taken: List[str] = []
+    for _step in range(max_steps):
+        dec = plan_with_llm(messages, task_tools, llm_mode_override=mode_override)
+        dtype = dec.get("type")
+        if dtype == "final":
+            return {
+                "status": "success",
+                "data": {
+                    "goal": goal,
+                    "output": dec.get("content") or "DeskDive completed the desktop task.",
+                    "engine": "deskdive_grounded_mcp",
+                    "actions": actions_taken,
+                },
+            }
+        if dtype == "error":
+            return {"status": "error", "reason": "llm_error", "message": dec.get("message", "Planner failed."), "retryable": True}
+        tname = str(dec.get("name") or "")
+        targs = dec.get("args") or {}
+        if tname not in allowed_names:
+            messages.append({"role": "tool", "tool_name": tname or "unknown", "content": f"Tool '{tname}' is not allowed in DeskDive task mode."})
+            continue
+        res = hub.execute(tname, targs)
+        actions_taken.append(tname)
+        res_data = res.get("data")
+        imgs = res_data.get("_images", []) if isinstance(res_data, dict) else []
+        clean_res = json.loads(json.dumps(res))
+        if isinstance(clean_res.get("data"), dict):
+            clean_res["data"].pop("_images", None)
+        messages.append({
+            "role": "tool",
+            "tool_name": tname,
+            "content": json.dumps(clean_res),
+            "images": imgs,
+        })
+
+    return {
+        "status": "success",
+        "data": {
+            "goal": goal,
+            "output": f"Executed {len(actions_taken)} grounded DeskDive steps ({', '.join(actions_taken)}).",
+            "engine": "deskdive_grounded_mcp",
+            "actions": actions_taken,
+        },
+    }
 
 
 _GLOBAL_HUB: Optional[MCPHub] = None

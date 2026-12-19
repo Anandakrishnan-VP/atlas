@@ -45,6 +45,14 @@ from orchestrator.config_manager import (
 )
 from orchestrator.llm_client import test_llm_connection
 from orchestrator.mcp_hub import get_mcp_hub
+from orchestrator.deskdive_manager import (
+    get_deskdive_status,
+    install_deskdive_binary,
+    launch_deskdive_interactive,
+    run_deskdive_doctor,
+    send_deskdive_command,
+    stop_active_deskdive,
+)
 from orchestrator.scheduler import (
     BackgroundScheduler,
     list_notifications,
@@ -146,6 +154,7 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
                     "notifications": notifs,
                     "unread_notifications": unread,
                     "telegram": {"enabled": settings.get("telegram_enabled", False), "status": telegram_bridge.status_message},
+                    "deskdive": get_deskdive_status(),
                     "smarthome": {
                         "permitted": bool(perms.get("smarthome_control")),
                         "devices": handle_list_smart_devices().get("data", {}).get("devices", []),
@@ -208,6 +217,9 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
                     "tuya_configured": bool(secrets.get("TUYA_ACCESS_ID", {}).get("configured") and secrets.get("TUYA_ACCESS_SECRET", {}).get("configured")),
                     "devices": handle_list_smart_devices().get("data", {}).get("devices", []),
                 })
+
+            if path == "/deskdive":
+                return self._send_json(200, get_deskdive_status())
 
             if path == "/memories":
                 query = qs.get("q", [""])[0]
@@ -410,6 +422,11 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
 
             if path == "/permissions":
                 perms = save_permissions(body, actor="user_ui")
+                if "desktop_vision_control" in body:
+                    try:
+                        get_mcp_hub().discover_all(include_builtin_comms=False)
+                    except Exception:
+                        pass
                 return self._send_json(200, {"permissions": perms, "audit": get_audit_log(25)})
 
             if path == "/permissions/admin":
@@ -449,6 +466,34 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
 
             if path == "/smarthome/device/delete":
                 res = remove_smart_device(str(body.get("id", "")))
+                return self._send_json(200, res)
+
+            if path == "/deskdive/install":
+                res = install_deskdive_binary()
+                if res.get("ok") and load_permissions().get("desktop_vision_control"):
+                    try:
+                        get_mcp_hub().discover_all(include_builtin_comms=False)
+                    except Exception:
+                        pass
+                return self._send_json(200, res)
+
+            if path == "/deskdive/doctor":
+                return self._send_json(200, run_deskdive_doctor())
+
+            if path == "/deskdive/launch":
+                return self._send_json(200, launch_deskdive_interactive())
+
+            if path == "/deskdive/command":
+                return self._send_json(200, send_deskdive_command(str(body.get("prompt", ""))))
+
+            if path == "/deskdive/stop":
+                res = stop_active_deskdive()
+                try:
+                    hub = get_mcp_hub()
+                    if "session_stop" in hub._tool_to_server:
+                        hub.execute("session_stop", {})
+                except Exception:
+                    pass
                 return self._send_json(200, res)
 
             return self._send_json(404, {"error": f"Unknown POST endpoint: {path}"})

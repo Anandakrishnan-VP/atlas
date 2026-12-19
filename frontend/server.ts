@@ -127,8 +127,10 @@ function transcribeAudioFile(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const script = `
 from faster_whisper import WhisperModel
-import sys
-model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
+try:
+    model = WhisperModel("tiny.en", device="cpu", compute_type="int8", local_files_only=True)
+except Exception:
+    model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
 segments, _ = model.transcribe(${JSON.stringify(filePath)}, beam_size=1)
 text = " ".join(s.text.strip() for s in segments).strip()
 print(text)

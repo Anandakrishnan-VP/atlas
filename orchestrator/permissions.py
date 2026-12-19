@@ -39,6 +39,7 @@ DEFAULT_PERMISSIONS: Dict[str, Any] = {
     "admin_elevation": False,
     "global_hotkey": False,
     "smarthome_control": False,
+    "desktop_vision_control": False,
     "browser_automation": True,
     "microphone": True,
     "approved_folders": [DEFAULT_SANDBOX],
@@ -47,6 +48,7 @@ DEFAULT_PERMISSIONS: Dict[str, Any] = {
         "confirm_create_folder": False,
         "confirm_app_launch": True,
         "confirm_delete_file": True,
+        "confirm_desktop_actions": False,
     },
 }
 
@@ -107,6 +109,13 @@ PERMISSION_METADATA: Dict[str, Dict[str, Any]] = {
         "risk_tier": "reversible",
         "is_filesystem": False,
     },
+    "desktop_vision_control": {
+        "key": "desktop_vision_control",
+        "label": "Desktop Screen & Mouse Automation (DeskDive)",
+        "description": "Let ATLAS see open windows and click/type across desktop apps using DeskDive (move mouse or press Esc twice anytime to stop).",
+        "risk_tier": "reversible",
+        "is_filesystem": False,
+    },
 }
 
 TOOL_PERMISSION_MAP: Dict[str, str] = {
@@ -121,6 +130,15 @@ TOOL_PERMISSION_MAP: Dict[str, str] = {
     "control_smart_light": "smarthome_control",
     "control_smart_fan": "smarthome_control",
     "control_smart_switch": "smarthome_control",
+    "deskdive_run_task": "desktop_vision_control",
+    "deskdive_doctor": "desktop_vision_control",
+    "desktop_observe": "desktop_vision_control",
+    "desktop_act": "desktop_vision_control",
+    "desktop_smart_click": "desktop_vision_control",
+    "overlay_annotate": "desktop_vision_control",
+    "session_status": "desktop_vision_control",
+    "session_resume": "desktop_vision_control",
+    "session_stop": "desktop_vision_control",
 }
 
 
@@ -189,6 +207,8 @@ def get_tool_risk_override(tool_name: str, registry_risk: str) -> str:
         return "irreversible"
     if tool_name == "open_application":
         return "irreversible" if gates.get("confirm_app_launch", True) else "reversible"
+    if tool_name in ("deskdive_run_task", "desktop_act") and gates.get("confirm_desktop_actions", False):
+        return "irreversible"
     return registry_risk
 
 

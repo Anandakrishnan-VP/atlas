@@ -41,6 +41,8 @@ KNOWN_SECRET_KEYS = [
     "GEMINI_API_KEY",
     "ANTHROPIC_API_KEY",
     "OPENROUTER_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "DESKDIVE_ROUTER_KEY",
     "CUSTOM_LLM_BASE_URL",
     "CUSTOM_LLM_API_KEY",
     "TAVILY_API_KEY",
@@ -70,6 +72,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "ollama_base_url": os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
     "voice_output_enabled": False,
     "global_hotkey_combo": "Alt+Space",
+    "deskdive_hud_enabled": True,
     "daily_briefing_time": "08:30",
     "briefing_enabled": True,
     "telegram_enabled": False,
@@ -149,27 +152,47 @@ def get_all_secrets_status() -> Dict[str, Dict[str, Any]]:
     return status
 
 
-def probe_ollama(base_url: Optional[str] = None) -> Dict[str, Any]:
-    url = (base_url or load_settings().get("ollama_base_url") or "http://localhost:11434").rstrip("/")
+_OLLAMA_CACHE: Dict[str, Any] = {"ts": 0.0, "url": "", "data": None}
+
+
+def probe_ollama(base_url: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
+    import time as _time
+
+    raw_url = (base_url or load_settings().get("ollama_base_url") or "http://localhost:11434").rstrip("/")
+    # Avoid Windows IPv6 localhost resolution delay when Ollama isn't running locally
+    probe_url = raw_url.replace("://localhost:", "://127.0.0.1:")
+    now = _time.monotonic()
+    if (
+        not force_refresh
+        and _OLLAMA_CACHE["data"] is not None
+        and _OLLAMA_CACHE["url"] == raw_url
+        and (now - float(_OLLAMA_CACHE["ts"])) < 5.0
+    ):
+        return dict(_OLLAMA_CACHE["data"])
+
     installed_bin = bool(shutil.which("ollama"))
     try:
-        req = urllib.request.Request(f"{url}/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=1.5) as resp:
+        req = urllib.request.Request(f"{probe_url}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=0.8) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             models = [m.get("name") for m in data.get("models", []) if m.get("name")]
-            return {
+            res = {
                 "installed": True,
                 "running": True,
-                "base_url": url,
+                "base_url": raw_url,
                 "installed_models": models,
             }
     except Exception:
-        return {
+        res = {
             "installed": installed_bin,
             "running": False,
-            "base_url": url,
+            "base_url": raw_url,
             "installed_models": [],
         }
+    _OLLAMA_CACHE["ts"] = now
+    _OLLAMA_CACHE["url"] = raw_url
+    _OLLAMA_CACHE["data"] = dict(res)
+    return res
 
 
 def detect_hardware_profile() -> Dict[str, Any]:
@@ -267,8 +290,9 @@ def resolve_active_llm(override_mode: Optional[str] = None) -> Dict[str, Any]:
     key_defaults = {
         "groq": ("GROQ_API_KEY", "llama-3.3-70b-versatile"),
         "openai": ("OPENAI_API_KEY", "gpt-4o-mini"),
-        "gemini": ("GEMINI_API_KEY", "gemini-2.5-flash"),
+        "gemini": ("GEMINI_API_KEY", "gemini-3.5-flash-lite"),
         "anthropic": ("ANTHROPIC_API_KEY", "claude-sonnet-4-5"),
+        "deepseek": ("DEEPSEEK_API_KEY", "deepseek-chat"),
         "openrouter": ("OPENROUTER_API_KEY", "meta-llama/llama-3.3-70b-instruct:free"),
         "custom": ("CUSTOM_LLM_BASE_URL", "custom-model"),
     }

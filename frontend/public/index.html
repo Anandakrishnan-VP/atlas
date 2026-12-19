@@ -376,6 +376,17 @@
                   <span class="slider"></span>
                 </label>
               </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Desktop Screen &amp; Mouse Automation (DeskDive) <span class="tag warn">Full Screen Control</span></div>
+                  <div class="muted">Let ATLAS observe open windows and click/type across desktop apps using the open-source DeskDive engine (move mouse or press Esc twice to stop anytime).</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-deskdive" onchange="handlePermissionSwitch('desktop_vision_control', this)">
+                  <span class="slider"></span>
+                </label>
+              </div>
             </div>
 
             <div id="admin-feedback" class="feedback-line"></div>
@@ -463,6 +474,7 @@
                     <select id="select-extra-provider" onchange="onExtraProviderChange()">
                       <option value="groq">Groq (Fastest, Free Tier Available)</option>
                       <option value="gemini">Google Gemini</option>
+                      <option value="deepseek">DeepSeek (Low-Cost Desktop AI)</option>
                       <option value="openai">OpenAI (GPT-4o)</option>
                       <option value="anthropic">Anthropic (Claude)</option>
                       <option value="openrouter">OpenRouter (Custom / Many Models)</option>
@@ -590,6 +602,45 @@
                 <div id="comms-feedback" class="feedback-line"></div>
               </div>
             </div>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
+                <h2>Desktop Screen &amp; Mouse Control (DeskDive)</h2>
+                <p class="muted">Unlock full screen vision, millisecond local clicks, and multi-app automation powered by open-source DeskDive (<code>MIT / Apache-2.0</code>).</p>
+              </div>
+              <span class="tag" id="deskdive-status-tag">Checking...</span>
+            </div>
+            <div class="subpanel" style="margin-bottom:12px;">
+              <strong>What enabling DeskDive allows:</strong>
+              <p class="muted" style="margin-top:4px;">
+                Once enabled, ATLAS can see open desktop windows, summarize on-screen errors, click and type across native software (browsers, Excel, docs, forms), draw visual screen highlights, and run autonomous multi-step screen or live voice/screen sessions using your configured Vision/Chat model (Groq, DeepSeek, Gemini, OpenAI, Claude, or Ollama).
+              </p>
+              <p class="muted" style="margin-top:6px;">
+                <strong>How to use:</strong> Ask ATLAS in <strong>Assistant</strong> (chat or Mic) or click <strong>Launch Live HUD Session</strong> for real-time voice + screen streaming powered natively by DeskDive v0.4.0 (Gemini Live + <code>gemini-3.1-flash-lite</code> precision click grounding when a Gemini key is saved).
+              </p>
+            </div>
+            <div class="btn-group" style="align-items:center;">
+              <label class="checkbox-pill">
+                <input type="checkbox" id="conn-perm-deskdive" onchange="handlePermissionSwitch('desktop_vision_control', this)">
+                <span>Allow full DeskDive screen &amp; mouse control</span>
+              </label>
+              <label class="checkbox-pill">
+                <input type="checkbox" id="pref-deskdive-hud" checked onchange="toggleDeskDiveHud(this.checked)">
+                <span>Show DeskDive floating HUD &amp; Confirm overlay</span>
+              </label>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-deskdive-install" onclick="installDeskDiveEngine()">Install DeskDive Engine (~6 MB)</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="checkDeskDiveDoctor()">Check Readiness</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="launchDeskDiveInteractive()">Launch Live HUD Session</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="stopDeskDiveSession()">Emergency Stop</button>
+            </div>
+            <div id="deskdive-hud-bar" style="display:none;gap:8px;margin-top:10px;align-items:center;">
+              <input type="text" id="deskdive-hud-input" placeholder="Send a command to the active DeskDive HUD pill..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendDeskDiveCommand();}">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="sendDeskDiveCommand()">Send to HUD</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="sendDeskDiveCommand('/resume')">Resume Voice</button>
+            </div>
+            <div id="deskdive-feedback" class="feedback-line"></div>
           </div>
 
           <div class="panel panel-pad">

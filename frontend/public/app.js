@@ -130,10 +130,10 @@ async function refreshOverview(isInitial = false) {
       railLabel.innerText = "Setup AI model";
     }
 
-    const permCount = ["system_metrics", "filesystem_read", "filesystem_write", "filesystem_delete", "app_launch", "admin_elevation", "global_hotkey", "smarthome_control"].filter((k) => perms[k]).length;
+    const permCount = ["system_metrics", "filesystem_read", "filesystem_write", "filesystem_delete", "app_launch", "admin_elevation", "global_hotkey", "smarthome_control", "desktop_vision_control"].filter((k) => perms[k]).length;
     document.getElementById("rail-perm-summary").innerText = data.is_elevated
       ? "Administrator mode active"
-      : `PC Permissions: ${permCount}/8 enabled`;
+      : `PC Permissions: ${permCount}/9 enabled`;
 
     const shortcutPill = document.getElementById("desktop-shortcut-pill");
     if (shortcutPill) {
@@ -512,52 +512,107 @@ let speechRec = null;
 let mediaRecorder = null;
 let audioChunks = [];
 
+function _resetMicUi(btn, inputEl, origPlaceholder) {
+  isRecording = false;
+  if (btn) btn.classList.remove("recording");
+  if (inputEl && origPlaceholder) inputEl.placeholder = origPlaceholder;
+}
+
+function _startRecorderCapture(btn, inputEl, origPlaceholder) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    appendMessage("alert", "Microphone API is unavailable in this window.");
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    isRecording = true;
+    btn.classList.add("recording");
+    if (inputEl) inputEl.placeholder = "Listening... click mic to stop & transcribe";
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) audioChunks.push(e.data);
+    };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      _resetMicUi(btn, inputEl, origPlaceholder);
+      if (inputEl) inputEl.placeholder = "Transcribing audio...";
+      try {
+        const mimeType = mediaRecorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mimeType });
+        const res = await fetch("/api/stt", { method: "POST", body: blob });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          appendMessage("alert", `Voice transcription failed: ${data.error || res.statusText}`);
+          return;
+        }
+        if (data.text && data.text.trim()) {
+          if (inputEl) inputEl.value = data.text.trim();
+          handleSendMessage(new Event("submit"));
+        } else {
+          appendMessage("alert", "Didn't catch any speech — click the mic button, speak clearly, then click again.");
+        }
+      } catch (err) {
+        appendMessage("alert", `Voice transcription error: ${err?.message || err}`);
+      } finally {
+        if (inputEl && origPlaceholder) inputEl.placeholder = origPlaceholder;
+      }
+    };
+    mediaRecorder.start();
+  }).catch((err) => {
+    _resetMicUi(btn, inputEl, origPlaceholder);
+    appendMessage("alert", `Microphone permission denied or unavailable (${err?.message || err}).`);
+  });
+}
+
 function toggleMicCapture() {
   const btn = document.getElementById("mic-btn");
+  const inputEl = document.getElementById("chat-input");
+  const origPlaceholder = inputEl?.dataset.origPlaceholder || inputEl?.placeholder || "Write a message or task for ATLAS...";
+  if (inputEl && !inputEl.dataset.origPlaceholder) inputEl.dataset.origPlaceholder = origPlaceholder;
+
   if (isRecording) {
-    isRecording = false;
-    btn.classList.remove("recording");
-    if (speechRec) speechRec.stop();
-    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    if (speechRec) {
+      try { speechRec.stop(); } catch {}
+    }
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+    } else {
+      _resetMicUi(btn, inputEl, origPlaceholder);
+    }
     return;
   }
 
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Electron ships webkitSpeechRecognition without Chrome's cloud API keys, so always use MediaRecorder -> local Whisper (/api/stt)
+  const isElectron = Boolean(window.atlasDesktop) || /Electron/i.test(navigator.userAgent);
+  const SpeechRec = !isElectron && (window.SpeechRecognition || window.webkitSpeechRecognition);
   if (SpeechRec) {
     isRecording = true;
     btn.classList.add("recording");
+    if (inputEl) inputEl.placeholder = "Listening... speak now";
     speechRec = new SpeechRec();
     speechRec.lang = "en-US";
     speechRec.onresult = (evt) => {
-      document.getElementById("chat-input").value = evt.results[0][0].transcript;
+      if (inputEl) inputEl.value = evt.results[0][0].transcript;
       handleSendMessage(new Event("submit"));
     };
+    speechRec.onerror = (evt) => {
+      speechRec = null;
+      _resetMicUi(btn, inputEl, origPlaceholder);
+      if (evt?.error === "network" || evt?.error === "service-not-allowed") {
+        _startRecorderCapture(btn, inputEl, origPlaceholder);
+      } else if (evt?.error !== "aborted") {
+        appendMessage("alert", `Speech error (${evt?.error || "unknown"}).`);
+      }
+    };
     speechRec.onend = () => {
-      isRecording = false;
-      btn.classList.remove("recording");
+      speechRec = null;
+      _resetMicUi(btn, inputEl, origPlaceholder);
     };
     speechRec.start();
     return;
   }
 
-  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-    isRecording = true;
-    btn.classList.add("recording");
-    audioChunks = [];
-    mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-    mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(audioChunks, { type: "audio/webm" });
-      const res = await fetch("/api/stt", { method: "POST", body: blob });
-      const data = await res.json();
-      if (data.text) {
-        document.getElementById("chat-input").value = data.text;
-        handleSendMessage(new Event("submit"));
-      }
-    };
-    mediaRecorder.start();
-  }).catch(() => appendMessage("alert", "Microphone permission denied."));
+  _startRecorderCapture(btn, inputEl, origPlaceholder);
 }
 
 async function toggleVoiceOutput(enabled) {
@@ -608,6 +663,8 @@ async function loadPcView() {
   if (hkPermEl) hkPermEl.checked = Boolean(perms.global_hotkey);
   const shPermEl = document.getElementById("perm-smarthome");
   if (shPermEl) shPermEl.checked = Boolean(perms.smarthome_control);
+  const ddPermEl = document.getElementById("perm-deskdive");
+  if (ddPermEl) ddPermEl.checked = Boolean(perms.desktop_vision_control);
 
   const gates = perms.risk_gates || {};
   const cfEl = document.getElementById("gate-confirm-folder");
@@ -812,7 +869,41 @@ function handlePermissionSwitch(key, checkboxEl) {
     );
     return;
   }
+  if (key === "desktop_vision_control" && nextVal) {
+    openDesktopPermissionPrompt(
+      "Allow Full Desktop Screen & Mouse Control (DeskDive)",
+      "Use case: Lets ATLAS view open windows, click/type across desktop applications, draw screen highlights, and run autonomous screen or live voice/screen sessions via DeskDive.\n\nSafety: Screen capture/AI routing uses your selected model key (or local Ollama). Move your physical mouse or press Esc twice anytime to halt instantly.",
+      async (approved) => {
+        if (!approved) {
+          if (checkboxEl) checkboxEl.checked = false;
+          return;
+        }
+        await updatePermission("desktop_vision_control", true);
+        const p1 = document.getElementById("perm-deskdive");
+        const p2 = document.getElementById("conn-perm-deskdive");
+        if (p1) p1.checked = true;
+        if (p2) p2.checked = true;
+        if (!appState.overview?.deskdive?.installed) {
+          const fb = document.getElementById("deskdive-feedback");
+          if (fb) fb.innerText = "Installing verified DeskDive binary (~6 MB)...";
+          await installDeskDiveEngine();
+        } else if (document.getElementById("view-connections")?.classList.contains("active")) {
+          loadConnectionsView();
+        }
+      }
+    );
+    return;
+  }
   updatePermission(key, nextVal);
+  if (key === "desktop_vision_control") {
+    const p1 = document.getElementById("perm-deskdive");
+    const p2 = document.getElementById("conn-perm-deskdive");
+    if (p1) p1.checked = nextVal;
+    if (p2) p2.checked = nextVal;
+    if (document.getElementById("view-connections")?.classList.contains("active")) {
+      loadConnectionsView();
+    }
+  }
 }
 
 async function onHotkeyComboChange(combo) {
@@ -1034,7 +1125,8 @@ function onExtraProviderChange() {
   const p = document.getElementById("select-extra-provider").value;
   const map = {
     groq: "llama-3.3-70b-versatile",
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
+    deepseek: "deepseek-chat",
     openai: "gpt-4o-mini",
     anthropic: "claude-sonnet-4-5",
     openrouter: "meta-llama/llama-3.3-70b-instruct:free",
@@ -1303,6 +1395,34 @@ async function loadConnectionsView() {
     btnDisc.style.display = "none";
   }
 
+  // DeskDive desktop control readiness
+  const dd = ov.deskdive || {};
+  const ddTag = document.getElementById("deskdive-status-tag");
+  const ddPerm = document.getElementById("conn-perm-deskdive");
+  const ddHud = document.getElementById("pref-deskdive-hud");
+  const ddBtn = document.getElementById("btn-deskdive-install");
+  if (ddPerm) ddPerm.checked = Boolean(ov.permissions?.desktop_vision_control);
+  if (ddHud) ddHud.checked = settings.deskdive_hud_enabled !== false;
+  if (ddBtn) ddBtn.innerText = dd.installed ? "Reinstall / Update DeskDive" : "Install DeskDive Engine (~6 MB)";
+  if (ddTag) {
+    if (!dd.installed) {
+      ddTag.className = "tag warn";
+      ddTag.innerText = "Not installed";
+    } else if (!ov.permissions?.desktop_vision_control) {
+      ddTag.className = "tag";
+      ddTag.innerText = "Installed (Permission Off)";
+    } else {
+      ddTag.className = "tag ok";
+      ddTag.innerText = dd.active ? "Running Session" : "Ready (Full Power)";
+    }
+  }
+  const ddHudBar = document.getElementById("deskdive-hud-bar");
+  if (ddHudBar) ddHudBar.style.display = dd.active ? "flex" : "none";
+  const ddFb = document.getElementById("deskdive-feedback");
+  if (ddFb && dd.last_error) {
+    ddFb.innerText = dd.last_error;
+  }
+
   document.getElementById("mcp-servers-list").innerHTML = (mcp.servers || []).map((s) => `
     <div class="mini-card">
       <div class="mini-card-head">
@@ -1407,6 +1527,101 @@ async function toggleTelegramService(enabled) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ telegram_enabled: enabled }),
   });
+}
+
+async function toggleDeskDiveHud(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deskdive_hud_enabled: Boolean(enabled) }),
+  });
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = enabled ? "DeskDive HUD pill & Confirm overlay enabled." : "DeskDive headless mode enabled.";
+}
+
+async function installDeskDiveEngine() {
+  const fb = document.getElementById("deskdive-feedback");
+  const btn = document.getElementById("btn-deskdive-install");
+  if (btn) btn.disabled = true;
+  if (fb) fb.innerText = "Downloading & verifying official DeskDive binary (SHA-256)...";
+  try {
+    const res = await fetch("/api/deskdive/install", { method: "POST", body: "{}" });
+    const data = await res.json();
+    if (fb) {
+      fb.innerText = data.ok
+        ? `DeskDive ${data.version || ""} installed (${data.binary_path}). Ready to use!`
+        : `Install failed: ${data.error || "Unknown error"}`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+    await refreshOverview(false);
+    if (document.getElementById("view-connections")?.classList.contains("active")) {
+      loadConnectionsView();
+    }
+  }
+}
+
+async function checkDeskDiveDoctor() {
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "Running DeskDive system readiness check (`deskdive doctor`)...";
+  const res = await fetch("/api/deskdive/doctor", { method: "POST", body: "{}" });
+  const data = await res.json();
+  if (fb) {
+    fb.innerText = data.ok
+      ? `DeskDive ready at ${data.binary_path}.`
+      : (data.error || "DeskDive check reported missing setup/API key.");
+  }
+}
+
+async function launchDeskDiveInteractive() {
+  const fb = document.getElementById("deskdive-feedback");
+  const res = await fetch("/api/deskdive/launch", { method: "POST", body: "{}" });
+  const data = await res.json();
+  const hudBar = document.getElementById("deskdive-hud-bar");
+  if (hudBar && data.ok) hudBar.style.display = "flex";
+  if (fb) {
+    if (data.ok) {
+      if (data.already_running) {
+        fb.innerText = "DeskDive floating HUD is already running. Speak, use the box above, or click the top pill.";
+      } else {
+        const voiceNote = data.voice_enabled
+          ? `live mic (${data.speech_profile || "voice"}) active`
+          : "text mode (add Gemini, Groq, or OpenAI key for voice)";
+        const rateNote = data.rate_limit_risk
+          ? " Groq free tier (8,000 TPM) can hit HTTP 429 on multi-step Live HUD — use ATLAS Assistant for compressed single screen checks."
+          : "";
+        fb.innerText = `DeskDive floating HUD launched silently (${voiceNote}; click top pill or type above; move mouse or tap Esc twice to stop).${rateNote}`;
+      }
+    } else {
+      fb.innerText = data.error || "Could not start DeskDive.";
+    }
+  }
+  if (data.ok && typeof refreshAll === "function") setTimeout(refreshAll, 500);
+}
+
+async function sendDeskDiveCommand(commandText) {
+  const input = document.getElementById("deskdive-hud-input");
+  const fb = document.getElementById("deskdive-feedback");
+  const prompt = (typeof commandText === "string" ? commandText : (input?.value || "")).trim();
+  if (!prompt) return;
+  const res = await fetch("/api/deskdive/command", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt }),
+  });
+  const data = await res.json();
+  if (data.ok && input && typeof commandText !== "string") input.value = "";
+  if (fb) fb.innerText = data.ok ? `Sent to DeskDive HUD: "${prompt}"` : (data.error || "Could not send command.");
+  if (typeof refreshAll === "function") setTimeout(refreshAll, 1500);
+}
+
+async function stopDeskDiveSession() {
+  await fetch("/api/deskdive/stop", { method: "POST", body: "{}" });
+  const hudBar = document.getElementById("deskdive-hud-bar");
+  if (hudBar) hudBar.style.display = "none";
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "DeskDive session stopped.";
+  if (typeof refreshAll === "function") setTimeout(refreshAll, 300);
 }
 
 async function saveRemoteComms() {
@@ -1996,6 +2211,29 @@ function buildChatVisualWidget(resp) {
             </div>
             <span class="tag ${d.is_on ? "ok" : ""}">${d.is_on ? "ON" : "OFF"}</span>
           </div>
+        </div>
+      `);
+    } else if (tname === "desktop_observe") {
+      const imgHtml = d.preview_image
+        ? `<img src="${d.preview_image}" alt="Captured Desktop Frame" style="width:100%; border-radius:6px; border:1px solid var(--border); margin-top:6px;">`
+        : `<div class="muted">${escapeHtml(d.output || "Desktop frame observed.")}</div>`;
+      blocks.push(`
+        <div class="visual-widget">
+          <div class="visual-widget-head">
+            <span>DeskDive Screen Capture</span>
+            <span class="tag ok">DeskDive MCP</span>
+          </div>
+          ${imgHtml}
+        </div>
+      `);
+    } else if (tname === "deskdive_run_task" || tname === "desktop_smart_click" || tname === "desktop_act" || tname === "overlay_annotate" || tname === "session_stop") {
+      blocks.push(`
+        <div class="visual-widget">
+          <div class="visual-widget-head">
+            <span>DeskDive Action Complete</span>
+            <span class="tag ok">${escapeHtml(tname)}</span>
+          </div>
+          <div class="muted">${escapeHtml(d.output || d.goal || JSON.stringify(d))}</div>
         </div>
       `);
     }

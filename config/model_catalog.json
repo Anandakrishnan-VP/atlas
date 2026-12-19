@@ -81,6 +81,30 @@
   ],
   "cloud_models": [
     {
+      "id": "qwen/qwen3.8-27b",
+      "provider": "groq",
+      "name": "Groq — Qwen 3.8 27B (Vision + Tools)",
+      "badge": "Best for DeskDive on Groq",
+      "tool_calling_score": "9.6/10",
+      "notes": "Multimodal VLM supporting screenshots, reasoning, and tool calling — ideal for DeskDive + ATLAS."
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "provider": "groq",
+      "name": "Groq — GPT-OSS 120B (Reasoning + Tools)",
+      "badge": "Frontier Free-Tier Reasoning",
+      "tool_calling_score": "9.7/10",
+      "notes": "Fast ~500 tps flagship reasoning & function-calling model on Groq."
+    },
+    {
+      "id": "openai/gpt-oss-20b",
+      "provider": "groq",
+      "name": "Groq — GPT-OSS 20B (Ultra-Fast Tools)",
+      "badge": "1000 tps Speed",
+      "tool_calling_score": "9.2/10",
+      "notes": "Ultra-low-latency Groq tool calling for instant everyday commands."
+    },
+    {
       "id": "llama-3.3-70b-versatile",
       "provider": "groq",
       "name": "Groq — Llama 3.3 70B Versatile",
@@ -97,12 +121,12 @@
       "notes": "Ideal for rapid voice interactions on minimal hardware."
     },
     {
-      "id": "gemini-2.5-flash",
+      "id": "gemini-3.5-flash-lite",
       "provider": "gemini",
-      "name": "Google Gemini 2.5 Flash",
+      "name": "Google Gemini 3.5 Flash Lite",
       "badge": "Best Multimodal / Everyday",
       "tool_calling_score": "9.7/10",
-      "notes": "Excellent planning, massive context window, and strong tool orchestration."
+      "notes": "Low-latency Google Gemini multimodal model with exact screen grounding and tool calling."
     },
     {
       "id": "gpt-4o-mini",
@@ -127,6 +151,14 @@
       "badge": "Best Writing & Nuance",
       "tool_calling_score": "9.9/10",
       "notes": "Exceptional email drafting style, planning precision, and multi-step reasoning."
+    },
+    {
+      "id": "deepseek-chat",
+      "provider": "deepseek",
+      "name": "DeepSeek Chat (DeskDive Ideal)",
+      "badge": "Pennies/Hour Desktop AI",
+      "tool_calling_score": "9.4/10",
+      "notes": "Ultra-low-cost API recommended by DeskDive for fast desktop automation loops."
     },
     {
       "id": "meta-llama/llama-3.3-70b-instruct:free",
@@ -154,7 +186,7 @@
       "id": "GEMINI_API_KEY",
       "category": "LLM Provider",
       "label": "Google Gemini API Key",
-      "description": "Powers Gemini 2.5 Flash / Pro via Google AI Studio."
+      "description": "Powers Gemini 3.5 Flash Lite / Gemini Live via Google AI Studio."
     },
     {
       "id": "ANTHROPIC_API_KEY",
@@ -167,6 +199,12 @@
       "category": "LLM Provider",
       "label": "OpenRouter API Key",
       "description": "Unified gateway to DeepSeek, Qwen, Mistral, Llama, and frontier models."
+    },
+    {
+      "id": "DEEPSEEK_API_KEY",
+      "category": "LLM Provider & DeskDive",
+      "label": "DeepSeek API Key",
+      "description": "Low-cost daily brain for ATLAS chat and DeskDive desktop automation."
     },
     {
       "id": "TAVILY_API_KEY",
