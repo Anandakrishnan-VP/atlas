@@ -27,7 +27,7 @@ from orchestrator.permissions import load_permissions, record_audit
 BIN_DIR = DATA_DIR / "bin"
 RUNTIME_TOML_PATH = DATA_DIR / "deskdive.runtime.toml"
 HUD_RUNTIME_TOML_PATH = DATA_DIR / "deskdive.hud.runtime.toml"
-DESKDIVE_VERSION = "v0.4.0"
+DESKDIVE_VERSION = "v0.4.2"
 RELEASE_BASE = f"https://github.com/lymvista/DeskDive/releases/download/{DESKDIVE_VERSION}"
 
 _ACTIVE_LOCK = threading.Lock()
