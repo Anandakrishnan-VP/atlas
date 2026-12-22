@@ -46,6 +46,8 @@ from orchestrator.config_manager import (
 from orchestrator.llm_client import test_llm_connection
 from orchestrator.mcp_hub import get_mcp_hub
 from orchestrator.deskdive_manager import (
+    clear_deskdive_logs,
+    get_deskdive_logs,
     get_deskdive_status,
     install_deskdive_binary,
     launch_deskdive_interactive,
@@ -230,6 +232,9 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
 
             if path == "/deskdive":
                 return self._send_json(200, get_deskdive_status())
+
+            if path == "/deskdive/logs":
+                return self._send_json(200, get_deskdive_logs())
 
             if path == "/notifications/pending":
                 return self._send_json(200, {"notifications": list_pending_native_notifications(10)})
@@ -572,6 +577,9 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
                 return self._send_json(200, res)
+
+            if path == "/deskdive/logs/clear":
+                return self._send_json(200, clear_deskdive_logs())
 
             return self._send_json(404, {"error": f"Unknown POST endpoint: {path}"})
         except Exception as exc:

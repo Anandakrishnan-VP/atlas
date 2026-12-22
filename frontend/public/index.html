@@ -659,6 +659,26 @@
               <button type="button" class="btn btn-secondary btn-sm" onclick="sendDeskDiveCommand('/resume')">Resume Voice</button>
             </div>
             <div id="deskdive-feedback" class="feedback-line"></div>
+            <details id="deskdive-logs-panel" style="margin-top:12px;" ontoggle="if(this.open) loadDeskDiveLogs()">
+              <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--text-secondary);">DeskDive Logs &amp; Action History</summary>
+              <div class="subpanel" style="margin-top:8px;">
+                <div class="btn-group" style="justify-content:space-between;margin-bottom:8px;">
+                  <label class="checkbox-pill" style="padding:4px 10px;font-size:12px;" title="Adds --dev redacted debug tracing on the next Live HUD launch">
+                    <input type="checkbox" id="pref-deskdive-verbose" onchange="toggleDeskDiveVerbose(this.checked)">
+                    <span>Verbose debug (<code>--dev</code>)</span>
+                  </label>
+                  <div class="btn-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="loadDeskDiveLogs()">Refresh</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyDeskDiveLogs()">Copy</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="clearDeskDiveLogs()">Clear</button>
+                  </div>
+                </div>
+                <div class="label" style="margin-bottom:4px;">Live Output &amp; Errors (<code>data/deskdive.log</code>)</div>
+                <pre id="deskdive-log-output" style="max-height:190px;overflow:auto;background:var(--bg-muted);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;font-family:var(--font-mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;margin-bottom:10px;">Click Refresh to load DeskDive logs.</pre>
+                <div class="label" style="margin-bottom:4px;">Recent Actions (<code>deskdive history --json</code>)</div>
+                <div id="deskdive-history-list" class="clean-list" style="max-height:220px;overflow:auto;"></div>
+              </div>
+            </details>
           </div>
 
           <div class="panel panel-pad">

@@ -491,6 +491,12 @@ input:focus, select:focus, textarea:focus {
   border-color: #fde68a;
 }
 
+.tag.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: #fecaca;
+}
+
 /* Assistant View */
 .assistant-grid {
   display: grid;

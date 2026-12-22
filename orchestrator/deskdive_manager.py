@@ -18,6 +18,7 @@ import time
 import urllib.request
 import zipfile
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,6 +28,8 @@ from orchestrator.permissions import load_permissions, record_audit
 BIN_DIR = DATA_DIR / "bin"
 RUNTIME_TOML_PATH = DATA_DIR / "deskdive.runtime.toml"
 HUD_RUNTIME_TOML_PATH = DATA_DIR / "deskdive.hud.runtime.toml"
+LOG_PATH = DATA_DIR / "deskdive.log"
+MAX_LOG_LINES = 400
 DESKDIVE_VERSION = "v0.4.2"
 RELEASE_BASE = f"https://github.com/lymvista/DeskDive/releases/download/{DESKDIVE_VERSION}"
 
@@ -342,6 +345,92 @@ def _format_deskdive_error(raw: str) -> str:
     return cleaned
 
 
+def _append_deskdive_log(line: str) -> None:
+    """Appends one timestamped line to data/deskdive.log while keeping file size bounded."""
+    clean = str(line or "").strip()
+    if not clean:
+        return
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%H:%M:%S")
+        entry = f"[{ts}] {clean}\n"
+        with open(LOG_PATH, "a", encoding="utf-8", errors="replace") as f:
+            f.write(entry)
+        # Periodically trim to MAX_LOG_LINES so disk usage stays tiny
+        if LOG_PATH.stat().st_size > 128 * 1024:
+            lines = LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()
+            LOG_PATH.write_text("\n".join(lines[-MAX_LOG_LINES:]) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def get_deskdive_logs(limit_lines: int = 120, history_limit: int = 20) -> Dict[str, Any]:
+    """Returns persistent DeskDive log lines plus recent structured history from `deskdive history --json`."""
+    cap_lines = max(10, min(int(limit_lines or 120), MAX_LOG_LINES))
+    cap_hist = max(1, min(int(history_limit or 20), 50))
+    log_lines: List[str] = []
+    if LOG_PATH.exists():
+        try:
+            all_lines = LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()
+            log_lines = all_lines[-cap_lines:]
+        except Exception:
+            log_lines = []
+    elif _OUTPUT_LINES:
+        with _ACTIVE_LOCK:
+            log_lines = list(_OUTPUT_LINES)[-cap_lines:]
+
+    history_rows: List[Dict[str, Any]] = []
+    bin_path = find_deskdive_binary()
+    if bin_path:
+        try:
+            run_kw: Dict[str, Any] = {
+                "stdin": subprocess.DEVNULL,
+                "capture_output": True,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
+                "timeout": 5,
+            }
+            if _NO_WINDOW_FLAGS:
+                run_kw["creationflags"] = _NO_WINDOW_FLAGS
+            proc = subprocess.run([bin_path, "history", "--json"], **run_kw)
+            raw = (proc.stdout or "").strip()
+            if proc.returncode == 0 and raw.startswith("["):
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    history_rows = parsed[-cap_hist:]
+                    history_rows.reverse()
+        except Exception:
+            history_rows = []
+
+    settings = load_settings()
+    with _ACTIVE_LOCK:
+        last_err = _LAST_ERROR
+    return {
+        "ok": True,
+        "active": is_deskdive_active(),
+        "last_error": last_err,
+        "verbose_mode": bool(settings.get("deskdive_verbose_logs", False)),
+        "log_path": str(LOG_PATH),
+        "log_lines": log_lines,
+        "history": history_rows,
+        "version": DESKDIVE_VERSION,
+    }
+
+
+def clear_deskdive_logs() -> Dict[str, Any]:
+    global _LAST_ERROR
+    with _ACTIVE_LOCK:
+        _LAST_ERROR = ""
+        _OUTPUT_LINES.clear()
+    try:
+        if LOG_PATH.exists():
+            LOG_PATH.write_text("", encoding="utf-8")
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 def _drain_deskdive_output(proc: subprocess.Popen) -> None:
     global _LAST_ERROR
     stream = proc.stdout
@@ -354,6 +443,7 @@ def _drain_deskdive_output(proc: subprocess.Popen) -> None:
                 continue
             with _ACTIVE_LOCK:
                 _OUTPUT_LINES.append(clean)
+                _append_deskdive_log(clean)
                 lower = clean.lower()
                 if any(
                     k in lower
@@ -361,6 +451,7 @@ def _drain_deskdive_output(proc: subprocess.Popen) -> None:
                         "model transport failed",
                         "rate_limit_exceeded",
                         "http 429",
+                        "http 503",
                         "voice input stopped",
                         "audio capture failed",
                         "audio unavailable",
@@ -437,6 +528,7 @@ def stop_active_deskdive() -> Dict[str, Any]:
         with _ACTIVE_LOCK:
             _LAST_ERROR = ""
             _OUTPUT_LINES.clear()
+            _append_deskdive_log("--- Session stopped by user ---")
         record_audit("deskdive_stopped", "Stopped active DeskDive automation session.", allowed=True)
         return {"ok": True, "stopped": True}
     _ACTIVE_PROC = None
@@ -528,6 +620,7 @@ def send_deskdive_command(prompt: str) -> Dict[str, Any]:
     try:
         with _ACTIVE_LOCK:
             _LAST_ERROR = ""
+            _append_deskdive_log(f">>> {text}")
         proc.stdin.write(text + "\n")
         proc.stdin.flush()
         record_audit("deskdive_command", f"Sent HUD command: {text[:80]}", allowed=True)
@@ -559,9 +652,15 @@ def launch_deskdive_interactive() -> Dict[str, Any]:
         _OUTPUT_LINES.clear()
 
     # Keep stdin open via PIPE + CREATE_NO_WINDOW so DeskDive stays alive with only its floating HUD pill (no terminal window).
+    settings = load_settings()
+    verbose_logs = bool(settings.get("deskdive_verbose_logs", False))
     cmd = [bin_path, "--config", str(HUD_RUNTIME_TOML_PATH), "run"]
+    if verbose_logs:
+        cmd.append("--dev")
     hud_env = build_deskdive_env()
-    hud_env.setdefault("RUST_LOG", "deskdive=warn")
+    hud_env.setdefault("RUST_LOG", "deskdive=debug" if verbose_logs else "deskdive=warn")
+    with _ACTIVE_LOCK:
+        _append_deskdive_log(f"--- Launching DeskDive {DESKDIVE_VERSION} HUD (brain={chosen_brain}, speech={speech_mode}, dev={verbose_logs}) ---")
     popen_kwargs: Dict[str, Any] = {
         "stdin": subprocess.PIPE,
         "stdout": subprocess.PIPE,

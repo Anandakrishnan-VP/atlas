@@ -1547,9 +1547,11 @@ async function loadConnectionsView() {
   const ddTag = document.getElementById("deskdive-status-tag");
   const ddPerm = document.getElementById("conn-perm-deskdive");
   const ddHud = document.getElementById("pref-deskdive-hud");
+  const ddVerbose = document.getElementById("pref-deskdive-verbose");
   const ddBtn = document.getElementById("btn-deskdive-install");
   if (ddPerm) ddPerm.checked = Boolean(ov.permissions?.desktop_vision_control);
   if (ddHud) ddHud.checked = settings.deskdive_hud_enabled !== false;
+  if (ddVerbose) ddVerbose.checked = Boolean(settings.deskdive_verbose_logs);
   if (ddBtn) ddBtn.innerText = dd.installed ? "Reinstall / Update DeskDive" : "Install DeskDive Engine (~6 MB)";
   if (ddTag) {
     if (!dd.installed) {
@@ -1769,6 +1771,90 @@ async function stopDeskDiveSession() {
   const fb = document.getElementById("deskdive-feedback");
   if (fb) fb.innerText = "DeskDive session stopped.";
   if (typeof refreshAll === "function") setTimeout(refreshAll, 300);
+  if (document.getElementById("deskdive-logs-panel")?.open) {
+    setTimeout(loadDeskDiveLogs, 350);
+  }
+}
+
+async function toggleDeskDiveVerbose(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deskdive_verbose_logs: Boolean(enabled) }),
+  });
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) {
+    fb.innerText = enabled
+      ? "Verbose --dev tracing enabled for the next Live HUD launch."
+      : "Verbose --dev tracing turned off.";
+  }
+}
+
+async function loadDeskDiveLogs() {
+  const outEl = document.getElementById("deskdive-log-output");
+  const histEl = document.getElementById("deskdive-history-list");
+  if (!outEl || !histEl) return;
+  try {
+    const res = await fetch("/api/deskdive/logs");
+    const data = await res.json();
+    const verbEl = document.getElementById("pref-deskdive-verbose");
+    if (verbEl) verbEl.checked = Boolean(data.verbose_mode);
+
+    const lines = Array.isArray(data.log_lines) ? data.log_lines : [];
+    outEl.innerText = lines.length
+      ? lines.join("\n")
+      : (data.last_error ? data.last_error : "No DeskDive output logged yet.");
+    outEl.scrollTop = outEl.scrollHeight;
+
+    const history = Array.isArray(data.history) ? data.history : [];
+    histEl.innerHTML = history.length
+      ? history.map((turn) => {
+        const ts = turn.timestamp_ms ? new Date(turn.timestamp_ms).toLocaleTimeString() : "";
+        const steps = Array.isArray(turn.steps) ? turn.steps : [];
+        const stepsHtml = steps.length
+          ? steps.map((st) => {
+            const disp = String(st.disposition || "");
+            const tagCls = disp === "verified" || disp === "executed"
+              ? "tag ok"
+              : (disp === "applied_unverified" ? "tag warn" : "tag danger");
+            const pt = Array.isArray(st.descriptor?.point)
+              ? ` (${Number(st.descriptor.point[0]).toFixed(3)}, ${Number(st.descriptor.point[1]).toFixed(3)})`
+              : "";
+            return `<span class="${tagCls}" style="margin-right:4px;">${escapeHtml(st.action || "?")}${escapeHtml(pt)}: ${escapeHtml(disp)}</span>`;
+          }).join("")
+          : `<span class="muted">No tool steps</span>`;
+        return `
+          <div class="row-item" style="align-items:flex-start;">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12px;"><strong>Turn ${escapeHtml(turn.turn_id)}</strong> &bull; ${escapeHtml(ts)} &bull; ${escapeHtml(turn.state || "")} &bull; ${escapeHtml(turn.elapsed_ms || 0)}ms</div>
+              <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${stepsHtml}</div>
+            </div>
+          </div>
+        `;
+      }).join("")
+      : `<div class="muted">No recorded DeskDive turns yet.</div>`;
+  } catch (err) {
+    outEl.innerText = `Could not load DeskDive logs: ${err?.message || err}`;
+  }
+}
+
+async function copyDeskDiveLogs() {
+  const outEl = document.getElementById("deskdive-log-output");
+  const fb = document.getElementById("deskdive-feedback");
+  if (!outEl) return;
+  try {
+    await navigator.clipboard.writeText(outEl.innerText || "");
+    if (fb) fb.innerText = "Copied DeskDive log output to clipboard.";
+  } catch {
+    if (fb) fb.innerText = "Could not copy automatically — select the text inside the log box.";
+  }
+}
+
+async function clearDeskDiveLogs() {
+  await fetch("/api/deskdive/logs/clear", { method: "POST", body: "{}" });
+  loadDeskDiveLogs();
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "Cleared DeskDive log output.";
 }
 
 async function saveRemoteComms() {
