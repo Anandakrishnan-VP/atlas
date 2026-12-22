@@ -17,6 +17,7 @@ const appState = {
   memHistory: [],
   pcPollTimer: null,
   pullPollTimer: null,
+  seenNotifIds: null,
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -42,6 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }).catch(() => {});
   }
   refreshOverview(true);
+  loadSharedChatHistory();
   setInterval(() => refreshOverview(false), 12000);
 });
 
@@ -81,6 +83,7 @@ function switchView(viewId) {
     appState.pcPollTimer = setInterval(loadPcView, 2500);
   }
   if (viewId === "smarthome") loadSmartHomeView();
+  if (viewId === "assistant") loadSharedChatHistory();
   if (viewId === "models") loadModelsView();
   if (viewId === "connections") loadConnectionsView();
   if (viewId === "memory") loadMemoryView();
@@ -194,6 +197,35 @@ async function refreshOverview(isInitial = false) {
       ? notifs.slice(0, 4).map((n) => `<div class="row-item"><span>${escapeHtml(n.message)}</span></div>`).join("")
       : `<div class="muted">No recent alerts.</div>`;
 
+    const autoDelEl = document.getElementById("pref-auto-delete-reminders");
+    if (autoDelEl) {
+      autoDelEl.checked = Boolean(settings.auto_delete_fired_reminders);
+    }
+
+    // Track new notifications to refresh the Reminders list and fire browser notifications in headless mode
+    const notifIds = new Set(notifs.map((n) => n.id).filter(Boolean));
+    let hasNewNotif = false;
+    if (appState.seenNotifIds === null) {
+      appState.seenNotifIds = notifIds;
+    } else {
+      for (const n of notifs) {
+        if (n.id && !appState.seenNotifIds.has(n.id)) {
+          appState.seenNotifIds.add(n.id);
+          hasNewNotif = true;
+          if (!window.atlasDesktop?.isDesktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            try {
+              new Notification(n.title || "ATLAS Reminder", { body: n.message || "" });
+            } catch {
+              // Ignore browser notification errors cleanly
+            }
+          }
+        }
+      }
+      if (hasNewNotif && document.getElementById("view-tasks")?.classList.contains("active")) {
+        loadTasksView();
+      }
+    }
+
     // Mini Computer Visual Summary in Sidebar
     const pcVis = document.getElementById("glance-pc-visual");
     if (pcVis) {
@@ -227,7 +259,12 @@ function dismissNotice() {
 }
 
 async function clearUnreadAlerts() {
-  await fetch("/api/notifications/read", { method: "POST", body: "{}" });
+  await fetch("/api/notifications/clear", { method: "POST", body: "{}" });
+  appState.seenNotifIds = new Set();
+  const alertsEl = document.getElementById("glance-alerts");
+  if (alertsEl) alertsEl.innerHTML = `<div class="muted">No recent alerts.</div>`;
+  const badge = document.getElementById("nav-badge-notif");
+  if (badge) badge.style.display = "none";
   refreshOverview(false);
 }
 
@@ -465,8 +502,18 @@ function formatReply(raw) {
           if (!obj.tasks.length) return "You have no pending tasks.";
           return obj.tasks.map((t) => `&bull; ${escapeHtml(t.title)} (${escapeHtml(t.priority)})`).join("<br>");
         }
+        if (obj.remind_at && obj.snoozed_minutes) {
+          return `Reminder snoozed ${obj.snoozed_minutes} min: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)}).`;
+        }
         if (obj.remind_at) {
-          return `Reminder scheduled: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)}).`;
+          const recTxt = obj.recurrence && obj.recurrence !== "none" ? ` &bull; ${escapeHtml(obj.recurrence)}` : "";
+          return `Reminder scheduled: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)})${recTxt}${obj.auto_delete ? " &bull; auto-removes after firing" : ""}.`;
+        }
+        if (obj.reminder_id && obj.status === "deleted") {
+          return `Reminder removed: <strong>${escapeHtml(obj.message || obj.reminder_id)}</strong>.`;
+        }
+        if (typeof obj.deleted_count === "number" && obj.status === "cleared") {
+          return `Cleared <strong>${obj.deleted_count}</strong> fired reminder(s).`;
         }
       }
     } catch {
@@ -493,15 +540,46 @@ function appendMessage(role, html, label = null, durationMs = null) {
   return div;
 }
 
-function resetConversation() {
+async function loadSharedChatHistory() {
+  try {
+    const res = await fetch("/api/chat/history?limit=40");
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const feed = document.getElementById("chat-feed");
+    if (!feed || !msgs.length) return;
+    // Skip re-render if unchanged and already populated
+    const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
+    if (feed.dataset.historySig === sig) return;
+    feed.dataset.historySig = sig;
+    appState.history = msgs.map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+    feed.innerHTML = "";
+    for (const m of msgs) {
+      if (m.role === "user") {
+        appendMessage("user", escapeHtml(m.content));
+      } else {
+        appendMessage("assistant", formatReply(m.content), m.label || null, m.duration_ms || null);
+      }
+    }
+  } catch {
+    // Ignore transient startup errors
+  }
+}
+
+async function resetConversation() {
   appState.history = [];
   appState.pendingToolCall = null;
-  document.getElementById("chat-feed").innerHTML = `
-    <div class="message assistant">
-      <div class="message-sender">ATLAS</div>
-      <div class="message-content">Started a new conversation. How can I help?</div>
-    </div>
-  `;
+  await fetch("/api/chat/history/clear", { method: "POST", body: "{}" }).catch(() => {});
+  const feed = document.getElementById("chat-feed");
+  if (feed) {
+    feed.dataset.historySig = "0:";
+    feed.innerHTML = `
+      <div class="message assistant">
+        <div class="message-sender">ATLAS</div>
+        <div class="message-content">Started a new conversation. How can I help?</div>
+      </div>
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1262,15 +1340,32 @@ async function loadTasksView() {
     `).join("")
     : `<div class="muted">No tasks added yet.</div>`;
 
+  const autoDelEl = document.getElementById("pref-auto-delete-reminders");
+  if (autoDelEl && appState.overview?.settings) {
+    autoDelEl.checked = Boolean(appState.overview.settings.auto_delete_fired_reminders);
+  }
+  const clearFiredBtn = document.getElementById("btn-clear-fired-rems");
+  if (clearFiredBtn) {
+    clearFiredBtn.style.display = rems.some((r) => r.status === "fired") ? "inline-flex" : "none";
+  }
+
   document.getElementById("reminders-full-list").innerHTML = rems.length
-    ? rems.map((r) => `
-      <div class="row-item">
+    ? rems.map((r) => {
+      const recBadge = r.recurrence && r.recurrence !== "none" ? ` • ${escapeHtml(r.recurrence)}` : "";
+      const autoBadge = r.auto_delete ? " • auto-remove" : "";
+      return `
+      <div class="row-item ${r.status === "fired" ? "done" : ""}">
         <div>
           <strong>${escapeHtml(r.message)}</strong>
-          <div class="muted">${escapeHtml(r.remind_at)} • ${escapeHtml(r.channel)} • ${escapeHtml(r.status)}</div>
+          <div class="muted">${escapeHtml(r.remind_at)} • ${escapeHtml(r.channel)} • ${escapeHtml(r.status)}${recBadge}${autoBadge}</div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="snoozeReminder('${escapeHtml(r.id)}', 10)">Snooze 10m</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="deleteReminder('${escapeHtml(r.id)}')">Remove</button>
         </div>
       </div>
-    `).join("")
+    `;
+    }).join("")
     : `<div class="muted">No reminders scheduled.</div>`;
 }
 
@@ -1313,13 +1408,65 @@ async function createReminder(e) {
   const message = document.getElementById("new-rem-msg").value.trim();
   const remind_at = document.getElementById("new-rem-time").value.trim();
   const channel = document.getElementById("new-rem-channel").value;
+  const autoDelChk = document.getElementById("new-rem-auto-delete");
+  const auto_delete = Boolean(autoDelChk?.checked);
+  const recSel = document.getElementById("new-rem-recurrence");
+  const recurrence = recSel ? recSel.value : "none";
+  if (!window.atlasDesktop?.isDesktop && typeof Notification !== "undefined" && Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // Ignore permission prompt cancellation
+    }
+  }
   await fetch("/api/reminders/add", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, remind_at, channel }),
+    body: JSON.stringify({ message, remind_at, channel, auto_delete, recurrence }),
   });
   document.getElementById("new-rem-msg").value = "";
+  if (autoDelChk) autoDelChk.checked = false;
+  if (recSel) recSel.value = "none";
   loadTasksView();
+  refreshOverview(false);
+}
+
+async function snoozeReminder(id, minutes = 10) {
+  await fetch("/api/reminders/snooze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, minutes }),
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function deleteReminder(id) {
+  await fetch("/api/reminders/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function clearFiredReminders() {
+  await fetch("/api/reminders/clear-fired", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function toggleAutoDeleteReminders(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ auto_delete_fired_reminders: Boolean(enabled) }),
+  });
   refreshOverview(false);
 }
 

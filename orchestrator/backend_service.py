@@ -55,7 +55,10 @@ from orchestrator.deskdive_manager import (
 )
 from orchestrator.scheduler import (
     BackgroundScheduler,
+    clear_notifications,
     list_notifications,
+    list_pending_native_notifications,
+    mark_native_notifications_shown,
     mark_notifications_read,
 )
 from orchestrator.permissions import (
@@ -70,19 +73,26 @@ from orchestrator.permissions import (
     save_permissions,
 )
 from orchestrator.telegram_bridge import TelegramBridge
+from orchestrator.voice_engine import prune_audio_cache, synthesize_tts, transcribe_audio_bytes
 from mcp_servers.assistant.server import (
     handle_add_task,
+    handle_append_chat_message,
+    handle_clear_chat_messages,
+    handle_clear_fired_reminders,
     handle_complete_task,
     handle_create_calendar_event,
     handle_delete_calendar_event,
+    handle_delete_reminder,
     handle_delete_task,
     handle_get_daily_briefing,
     handle_list_calendar_events,
+    handle_list_chat_messages,
     handle_list_reminders,
     handle_list_tasks,
     handle_save_note,
     handle_schedule_reminder,
     handle_search_notes,
+    handle_snooze_reminder,
 )
 from mcp_servers.smarthome.server import (
     add_manual_device,
@@ -221,6 +231,13 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
             if path == "/deskdive":
                 return self._send_json(200, get_deskdive_status())
 
+            if path == "/notifications/pending":
+                return self._send_json(200, {"notifications": list_pending_native_notifications(10)})
+
+            if path == "/chat/history":
+                lim = int(qs.get("limit", ["40"])[0] or "40")
+                return self._send_json(200, {"messages": handle_list_chat_messages(lim)})
+
             if path == "/memories":
                 query = qs.get("q", [""])[0]
                 hub = get_mcp_hub()
@@ -248,11 +265,42 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         try:
+            if path == "/stt":
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                if length > 25 * 1024 * 1024:
+                    return self._send_json(413, {"error": "Audio payload too large (max 25 MB)."})
+                raw_audio = self.rfile.read(length) if length > 0 else b""
+                ctype = str(self.headers.get("Content-Type") or "").lower()
+                ext = ".wav" if "wav" in ctype else (".ogg" if "ogg" in ctype else (".mp3" if "mpeg" in ctype or "mp3" in ctype else ".webm"))
+                return self._send_json(200, transcribe_audio_bytes(raw_audio, suffix=ext))
+
             body = self._read_body()
+
+            if path == "/tts":
+                try:
+                    return self._send_json(200, synthesize_tts(str(body.get("text", ""))))
+                except Exception as exc:
+                    return self._send_json(500, {"error": str(exc)})
 
             if path == "/chat":
                 out = _process_payload(body)
+                if not out.get("requires_permission") and not out.get("requires_approval") and not out.get("error"):
+                    prompt_txt = str(body.get("prompt", "")).strip()
+                    approval_txt = str(body.get("approval", "")).strip()
+                    if approval_txt:
+                        handle_append_chat_message("user", "Approved" if approval_txt == "approved" else "Cancelled")
+                    elif prompt_txt:
+                        handle_append_chat_message("user", prompt_txt)
+                    reply_txt = str(out.get("response") or "").strip()
+                    if reply_txt:
+                        llm_meta = out.get("llm_meta") or {}
+                        lbl = f"{llm_meta.get('provider')}: {llm_meta.get('model')}" if llm_meta.get("model") else str(out.get("tool_name") or "")
+                        handle_append_chat_message("assistant", reply_txt, lbl, out.get("duration_ms"))
                 return self._send_json(200, out)
+
+            if path == "/chat/history/clear":
+                deleted = handle_clear_chat_messages()
+                return self._send_json(200, {"ok": True, "deleted_count": deleted})
 
             if path == "/settings":
                 updated = save_settings(body)
@@ -385,7 +433,28 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, handle_delete_task(body.get("id", "")))
 
             if path == "/reminders/add":
-                return self._send_json(200, handle_schedule_reminder(body.get("message", ""), body.get("remind_at", "in 15 minutes"), body.get("channel", "app")))
+                return self._send_json(
+                    200,
+                    handle_schedule_reminder(
+                        body.get("message", ""),
+                        body.get("remind_at", "in 15 minutes"),
+                        body.get("channel", "app"),
+                        bool(body.get("auto_delete", False)),
+                        str(body.get("recurrence", "none")),
+                    ),
+                )
+
+            if path == "/reminders/snooze":
+                return self._send_json(
+                    200,
+                    handle_snooze_reminder(body.get("id", ""), int(body.get("minutes", 10) or 10)),
+                )
+
+            if path == "/reminders/delete":
+                return self._send_json(200, handle_delete_reminder(body.get("id", "")))
+
+            if path == "/reminders/clear-fired":
+                return self._send_json(200, handle_clear_fired_reminders())
 
             if path == "/calendar/add":
                 return self._send_json(
@@ -407,6 +476,14 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
 
             if path == "/notifications/read":
                 mark_notifications_read()
+                return self._send_json(200, {"ok": True})
+
+            if path == "/notifications/clear":
+                deleted = clear_notifications()
+                return self._send_json(200, {"ok": True, "deleted_count": deleted})
+
+            if path == "/notifications/native-shown":
+                mark_native_notifications_shown(body.get("ids", []))
                 return self._send_json(200, {"ok": True})
 
             if path == "/memories/add":
@@ -504,6 +581,9 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    pruned = prune_audio_cache()
+    if pruned:
+        logger.info(f"Pruned {pruned} old cached audio file(s).")
     scheduler.start()
     telegram_bridge.start_if_configured()
 

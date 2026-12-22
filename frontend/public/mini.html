@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini ATLAS</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .mini-shell {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+    }
+
+    .mini-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-muted);
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+
+    .mini-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .mini-brand-logo {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .mini-title-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .mini-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+    }
+
+    .mini-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .mini-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+
+    .mini-dot.busy {
+      background: var(--accent);
+      animation: miniPulse 1.1s infinite ease-in-out;
+    }
+
+    .mini-dot.rec {
+      background: var(--danger);
+      animation: miniPulse 0.8s infinite ease-in-out;
+    }
+
+    @keyframes miniPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .mini-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      -webkit-app-region: no-drag;
+    }
+
+    .mini-mode-pill {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .mini-mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      cursor: pointer;
+    }
+
+    .mini-mode-btn.active {
+      background: var(--ink);
+      color: #fff;
+    }
+
+    .mini-icon-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+      padding: 4px 7px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .mini-icon-btn:hover {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .mini-icon-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: #bfdbfe;
+    }
+
+    .mini-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-app);
+    }
+
+    .mini-msg {
+      padding: 8px 11px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      line-height: 1.45;
+      max-width: 92%;
+      word-break: break-word;
+    }
+
+    .mini-msg.user {
+      align-self: flex-end;
+      background: var(--ink);
+      color: #fff;
+    }
+
+    .mini-msg.assistant {
+      align-self: flex-start;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    .mini-msg.alert {
+      align-self: stretch;
+      max-width: 100%;
+      background: var(--warn-bg);
+      border: 1px solid #fde68a;
+      color: var(--warn);
+      font-size: 12px;
+    }
+
+    .mini-inline-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mini-footer {
+      border-top: 1px solid var(--border);
+      background: var(--bg-panel);
+      padding: 10px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px !important;
+      font-size: 13px !important;
+    }
+
+    .mini-mic-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .mini-mic-btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    .mini-mic-btn.recording {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    .mini-send-btn {
+      height: 34px;
+      padding: 0 12px;
+      flex-shrink: 0;
+    }
+
+    .mini-subbar {
+      padding: 4px 12px 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-panel);
+    }
+  </style>
+</head>
+<body>
+  <div class="mini-shell">
+    <header class="mini-header">
+      <div class="mini-brand">
+        <img class="mini-brand-logo" src="/brand/atlas-icon.svg" alt="ATLAS" onerror="this.style.display='none'">
+        <div class="mini-title-wrap">
+          <span class="mini-title">ATLAS</span>
+          <span class="mini-status"><span class="mini-dot" id="mini-dot"></span><span id="mini-status-text">Ready</span></span>
+        </div>
+      </div>
+      <div class="mini-actions">
+        <div class="mini-mode-pill" title="Switch model">
+          <button type="button" class="mini-mode-btn active" id="mini-mode-local" onclick="setMiniMode('local')">Local</button>
+          <button type="button" class="mini-mode-btn" id="mini-mode-api" onclick="setMiniMode('api')">API</button>
+        </div>
+        <button type="button" class="mini-icon-btn" id="mini-pin-btn" onclick="toggleMiniPin()" title="Keep on top">Pin</button>
+        <button type="button" class="mini-icon-btn" onclick="openFullAtlas()" title="Open full ATLAS window">Full View</button>
+        <button type="button" class="mini-icon-btn" onclick="hideMiniAtlas()" title="Hide (Esc)">&times;</button>
+      </div>
+    </header>
+
+    <main class="mini-feed" id="mini-feed">
+      <div class="mini-msg assistant">
+        Quick agent ready. Type or tap the mic to give me a task — I'll notify you when it's done.
+      </div>
+    </main>
+
+    <form class="mini-footer" onsubmit="sendMiniPrompt(event)">
+      <button type="button" class="mini-mic-btn" id="mini-mic-btn" onclick="toggleMiniMic()" title="Voice input">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </button>
+      <input type="text" class="mini-input" id="mini-input" placeholder="Ask or assign a task..." autocomplete="off">
+      <button type="submit" class="btn btn-primary btn-sm mini-send-btn" id="mini-send-btn">Send</button>
+    </form>
+    <div class="mini-subbar">
+      <span>Enter to send &bull; Esc to hide</span>
+      <button type="button" class="text-btn" style="font-size:11px;" onclick="clearMiniChat()">New</button>
+    </div>
+  </div>
+  <script src="/mini.js"></script>
+</body>
+</html>

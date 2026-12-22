@@ -23,6 +23,18 @@ contextBridge.exposeInMainWorld("atlasDesktop", {
     combo?: string
   ): Promise<{ enabled: boolean; active: boolean; shortcut: string }> =>
     ipcRenderer.invoke("atlas:sync-hotkey", enabled, combo),
+  openFullView: (viewId?: string): Promise<boolean> =>
+    ipcRenderer.invoke("atlas:open-full-view", viewId),
+  hideMini: (): Promise<boolean> =>
+    ipcRenderer.invoke("atlas:hide-mini"),
+  setMiniPinned: (pinned: boolean): Promise<{ pinned: boolean }> =>
+    ipcRenderer.invoke("atlas:set-mini-pinned", pinned),
+  setMiniBusy: (busy: boolean): Promise<{ busy: boolean }> =>
+    ipcRenderer.invoke("atlas:set-mini-busy", busy),
+  isMiniVisible: (): Promise<boolean> =>
+    ipcRenderer.invoke("atlas:is-mini-visible"),
+  notify: (title: string, body: string, viewId?: string): Promise<boolean> =>
+    ipcRenderer.invoke("atlas:notify", title, body, viewId),
   onNavigateView: (callback: (viewId: string) => void) => {
     ipcRenderer.on("navigate-view", (_evt, viewId: string) => callback(viewId));
   },

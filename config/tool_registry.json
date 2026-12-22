@@ -91,8 +91,20 @@
     "risk": "reversible",
     "timeout_ms": 5000
   },
+  "snooze_reminder": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
   "list_reminders": {
     "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "delete_reminder": {
+    "risk": "irreversible",
+    "timeout_ms": 5000
+  },
+  "clear_fired_reminders": {
+    "risk": "irreversible",
     "timeout_ms": 5000
   },
   "save_note": {

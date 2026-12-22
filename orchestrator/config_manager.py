@@ -73,6 +73,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "voice_output_enabled": False,
     "global_hotkey_combo": "Alt+Space",
     "deskdive_hud_enabled": True,
+    "auto_delete_fired_reminders": False,
     "daily_briefing_time": "08:30",
     "briefing_enabled": True,
     "telegram_enabled": False,

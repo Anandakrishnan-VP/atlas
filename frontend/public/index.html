@@ -243,8 +243,17 @@
             </div>
 
             <div class="panel panel-pad">
-              <div class="panel-head"><h2>Reminders</h2></div>
-              <form class="row-form" onsubmit="createReminder(event)">
+              <div class="panel-head">
+                <h2>Reminders</h2>
+                <div class="btn-group" style="align-items:center;">
+                  <label class="checkbox-pill" style="padding:4px 10px;font-size:12px;" title="Automatically delete every reminder as soon as it fires">
+                    <input type="checkbox" id="pref-auto-delete-reminders" onchange="toggleAutoDeleteReminders(this.checked)">
+                    <span>Auto-remove after firing</span>
+                  </label>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-fired-rems" style="display:none;" onclick="clearFiredReminders()">Clear fired</button>
+                </div>
+              </div>
+              <form class="row-form" onsubmit="createReminder(event)" style="flex-wrap:wrap;">
                 <input type="text" id="new-rem-msg" placeholder="Remind me to..." required>
                 <input type="text" id="new-rem-time" value="in 15 minutes" style="width:130px;">
                 <select id="new-rem-channel" style="width:110px;">
@@ -252,6 +261,15 @@
                   <option value="telegram">Telegram</option>
                   <option value="call">Phone Call</option>
                 </select>
+                <select id="new-rem-recurrence" style="width:105px;" title="Repeat cadence">
+                  <option value="none">Once</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekdays">Weekdays</option>
+                </select>
+                <label class="checkbox-pill" style="padding:5px 10px;font-size:12px;" title="Remove just this reminder after it fires">
+                  <input type="checkbox" id="new-rem-auto-delete">
+                  <span>Remove after firing</span>
+                </label>
                 <button type="submit" class="btn btn-primary btn-sm">Schedule</button>
               </form>
               <div class="clean-list" id="reminders-full-list"></div>
@@ -628,7 +646,7 @@
               </label>
               <label class="checkbox-pill">
                 <input type="checkbox" id="pref-deskdive-hud" checked onchange="toggleDeskDiveHud(this.checked)">
-                <span>Show DeskDive floating HUD &amp; Confirm overlay</span>
+                <span>Show DeskDive overlay in Assistant/MCP mode (Live HUD keeps Confirm pill)</span>
               </label>
               <button type="button" class="btn btn-primary btn-sm" id="btn-deskdive-install" onclick="installDeskDiveEngine()">Install DeskDive Engine (~6 MB)</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="checkDeskDiveDoctor()">Check Readiness</button>
@@ -695,13 +713,13 @@
       <!-- VIEW 7: SMART HOME (TUYA / HAVELLS / WIFI BULBS & FANS) -->
       <section class="view" id="view-smarthome">
         <div class="stack">
-          <div class="banner" id="sh-perm-banner" style="display:none;">
-            <div>
+          <div class="notice-bar" id="sh-perm-banner" style="display:none;flex-wrap:wrap;">
+            <div style="flex:1;min-width:240px;">
               <strong>Smart Home permission is currently off.</strong>
-              <span class="muted">Enable access so ATLAS can control your bulbs, fans, and plugs from voice, chat, or cards below.</span>
+              <span class="notice-desc">Enable access so ATLAS can control your bulbs, fans, and plugs from voice, chat, or cards below.</span>
             </div>
-            <div class="banner-actions">
-              <button class="btn btn-primary btn-sm" onclick="promptEnableSmartHome()">Allow Smart Home Control</button>
+            <div class="btn-group" style="flex-shrink:0;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="promptEnableSmartHome()">Allow Smart Home Control</button>
             </div>
           </div>
 

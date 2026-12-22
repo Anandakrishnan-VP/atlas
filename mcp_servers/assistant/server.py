@@ -55,8 +55,27 @@ def get_conn() -> sqlite3.Connection:
             remind_at TEXT NOT NULL,
             channel TEXT DEFAULT 'app',
             status TEXT DEFAULT 'pending',
+            auto_delete INTEGER DEFAULT 0,
+            recurrence TEXT DEFAULT 'none',
             created_at TEXT NOT NULL,
             fired_at TEXT
+        )
+        """
+    )
+    rem_cols = {r[1] for r in conn.execute("PRAGMA table_info(reminders)").fetchall()}
+    if "auto_delete" not in rem_cols:
+        conn.execute("ALTER TABLE reminders ADD COLUMN auto_delete INTEGER DEFAULT 0")
+    if "recurrence" not in rem_cols:
+        conn.execute("ALTER TABLE reminders ADD COLUMN recurrence TEXT DEFAULT 'none'")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chat_messages (
+            id TEXT PRIMARY KEY,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            label TEXT DEFAULT '',
+            duration_ms INTEGER,
+            created_at TEXT NOT NULL
         )
         """
     )
@@ -425,7 +444,13 @@ def handle_delete_task(task_id: str) -> Dict[str, Any]:
     return {"status": "success", "data": {"task_id": task_id.strip(), "status": "deleted"}}
 
 
-def handle_schedule_reminder(message: str, remind_at: str = "in 15 minutes", channel: str = "app") -> Dict[str, Any]:
+def handle_schedule_reminder(
+    message: str,
+    remind_at: str = "in 15 minutes",
+    channel: str = "app",
+    auto_delete: bool = False,
+    recurrence: str = "none",
+) -> Dict[str, Any]:
     if not message or not message.strip():
         return {"status": "error", "reason": "invalid_input", "message": "Reminder message cannot be empty.", "retryable": False}
 
@@ -433,11 +458,15 @@ def handle_schedule_reminder(message: str, remind_at: str = "in 15 minutes", cha
     now_iso = datetime.now().isoformat(timespec="seconds")
     target_iso = _parse_time_expr(remind_at)
     clean_channel = channel if channel in ("app", "telegram", "call", "voice") else "app"
+    clean_rec = str(recurrence or "none").strip().lower()
+    if clean_rec not in ("none", "daily", "weekdays"):
+        clean_rec = "none"
+    auto_del_int = 1 if (auto_delete and clean_rec == "none") else 0
 
     with get_conn() as conn:
         conn.execute(
-            "INSERT INTO reminders (id, message, remind_at, channel, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-            (rem_id, message.strip(), target_iso, clean_channel, now_iso),
+            "INSERT INTO reminders (id, message, remind_at, channel, status, auto_delete, recurrence, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)",
+            (rem_id, message.strip(), target_iso, clean_channel, auto_del_int, clean_rec, now_iso),
         )
         conn.commit()
 
@@ -449,8 +478,114 @@ def handle_schedule_reminder(message: str, remind_at: str = "in 15 minutes", cha
             "remind_at": target_iso,
             "channel": clean_channel,
             "status": "pending",
+            "auto_delete": bool(auto_del_int),
+            "recurrence": clean_rec,
         },
     }
+
+
+def handle_snooze_reminder(reminder_id: str, minutes: int = 10) -> Dict[str, Any]:
+    rid = (reminder_id or "").strip()
+    if not rid:
+        return {"status": "error", "reason": "invalid_input", "message": "Missing reminder_id.", "retryable": False}
+    snooze_mins = max(1, min(int(minutes or 10), 1440))
+    now = datetime.now()
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM reminders WHERE id = ? OR lower(message) = lower(?)",
+            (rid, rid),
+        ).fetchone()
+        if not row:
+            return {"status": "error", "reason": "not_found", "message": f"Reminder '{rid}' not found.", "retryable": False}
+        rem = dict(row)
+        try:
+            current_dt = datetime.fromisoformat(str(rem["remind_at"]).replace("Z", ""))
+        except Exception:
+            current_dt = now
+        base_dt = max(now, current_dt)
+        new_iso = (base_dt + timedelta(minutes=snooze_mins)).isoformat(timespec="seconds")
+        conn.execute(
+            "UPDATE reminders SET remind_at = ?, status = 'pending', fired_at = NULL WHERE id = ?",
+            (new_iso, rem["id"]),
+        )
+        conn.commit()
+    return {
+        "status": "success",
+        "data": {
+            "reminder_id": rem["id"],
+            "message": rem["message"],
+            "remind_at": new_iso,
+            "snoozed_minutes": snooze_mins,
+            "status": "pending",
+        },
+    }
+
+
+def handle_append_chat_message(
+    role: str,
+    content: str,
+    label: str = "",
+    duration_ms: Optional[int] = None,
+) -> Dict[str, Any]:
+    clean_role = role if role in ("user", "assistant", "alert") else "assistant"
+    clean_content = str(content or "").strip()
+    if not clean_content:
+        return {"ok": False}
+    mid = f"msg_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.now().isoformat(timespec="microseconds")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO chat_messages (id, role, content, label, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (mid, clean_role, clean_content[:8000], str(label or "")[:120], duration_ms, now_iso),
+        )
+        # Keep the last 200 messages cleanly bounded
+        conn.execute(
+            "DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY created_at DESC LIMIT 200)"
+        )
+        conn.commit()
+    return {"ok": True, "id": mid, "created_at": now_iso}
+
+
+def handle_list_chat_messages(limit: int = 40) -> List[Dict[str, Any]]:
+    cap = max(1, min(int(limit or 40), 200))
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT ?",
+            (cap,),
+        ).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+
+def handle_clear_chat_messages() -> int:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM chat_messages")
+        conn.commit()
+        return cur.rowcount
+
+
+def handle_delete_reminder(reminder_id: str) -> Dict[str, Any]:
+    rid = (reminder_id or "").strip()
+    if not rid:
+        return {"status": "error", "reason": "invalid_input", "message": "Missing reminder_id.", "retryable": False}
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM reminders WHERE id = ? OR lower(message) = lower(?)",
+            (rid, rid),
+        ).fetchone()
+        if not row:
+            return {"status": "error", "reason": "not_found", "message": f"Reminder '{rid}' not found.", "retryable": False}
+        rem = dict(row)
+        conn.execute("DELETE FROM reminders WHERE id = ?", (rem["id"],))
+        conn.commit()
+    return {"status": "success", "data": {"reminder_id": rem["id"], "message": rem["message"], "status": "deleted"}}
+
+
+def handle_clear_fired_reminders() -> Dict[str, Any]:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM reminders WHERE status = 'fired'")
+        conn.commit()
+        count = cur.rowcount
+    return {"status": "success", "data": {"deleted_count": count, "status": "cleared"}}
 
 
 def handle_list_reminders(include_fired: bool = False) -> Dict[str, Any]:
@@ -581,8 +716,22 @@ TOOLS_SCHEMA = [
                 "message": {"type": "string", "description": "Reminder message to alert the user with."},
                 "remind_at": {"type": "string", "description": "When to fire (e.g. 'in 15 minutes', '08:30', or ISO string)."},
                 "channel": {"type": "string", "description": "Notification channel: app | telegram | voice | call"},
+                "auto_delete": {"type": "boolean", "description": "If true, automatically delete this reminder right after it fires."},
+                "recurrence": {"type": "string", "description": "Optional repeat cadence: none | daily | weekdays"},
             },
             "required": ["message", "remind_at"],
+        },
+    },
+    {
+        "name": "snooze_reminder",
+        "description": "Snoozes a reminder forward by a number of minutes (default 10).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "reminder_id": {"type": "string", "description": "Reminder ID (e.g. rem_1234abcd) or exact reminder text."},
+                "minutes": {"type": "integer", "description": "Minutes to snooze forward (default 10)."},
+            },
+            "required": ["reminder_id"],
         },
     },
     {
@@ -594,6 +743,22 @@ TOOLS_SCHEMA = [
                 "include_fired": {"type": "boolean", "description": "Whether to include completed/fired reminders."},
             },
         },
+    },
+    {
+        "name": "delete_reminder",
+        "description": "Permanently deletes a reminder by reminder_id or exact message.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "reminder_id": {"type": "string", "description": "Reminder ID (e.g. rem_1234abcd) or exact reminder text."},
+            },
+            "required": ["reminder_id"],
+        },
+    },
+    {
+        "name": "clear_fired_reminders",
+        "description": "Permanently deletes all reminders that have already fired.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "save_note",
@@ -673,9 +838,21 @@ def dispatch_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if tool_name == "delete_task":
         return handle_delete_task(args.get("task_id", ""))
     if tool_name == "schedule_reminder":
-        return handle_schedule_reminder(args.get("message", ""), args.get("remind_at", "in 15 minutes"), args.get("channel", "app"))
+        return handle_schedule_reminder(
+            args.get("message", ""),
+            args.get("remind_at", "in 15 minutes"),
+            args.get("channel", "app"),
+            bool(args.get("auto_delete", False)),
+            str(args.get("recurrence", "none")),
+        )
+    if tool_name == "snooze_reminder":
+        return handle_snooze_reminder(args.get("reminder_id", ""), int(args.get("minutes", 10) or 10))
     if tool_name == "list_reminders":
         return handle_list_reminders(bool(args.get("include_fired", False)))
+    if tool_name == "delete_reminder":
+        return handle_delete_reminder(args.get("reminder_id", ""))
+    if tool_name == "clear_fired_reminders":
+        return handle_clear_fired_reminders()
     if tool_name == "save_note":
         return handle_save_note(args.get("title", ""), args.get("content", ""), args.get("tags", ""))
     if tool_name == "search_notes":

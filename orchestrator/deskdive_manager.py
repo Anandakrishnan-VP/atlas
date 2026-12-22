@@ -311,22 +311,35 @@ def run_deskdive_doctor() -> Dict[str, Any]:
 
 
 def _format_deskdive_error(raw: str) -> str:
-    lower = raw.lower()
+    cleaned = raw.strip()
+    lower = cleaned.lower()
     if "runtime.lock" in lower or "another acting deskdive" in lower:
         return (
             "Another DeskDive process holds runtime.lock. Stop the other session (or restart ATLAS) and try again."
         )
+    if "paused after three" in lower or "unsuccessful verifications" in lower:
+        return (
+            "DeskDive paused itself after three unsuccessful verifications. Click Resume Voice or relaunch the HUD to continue."
+        )
+    if "confirmation expired" in lower or "action was cancelled" in lower:
+        return (
+            "DeskDive confirmation expired and the action was cancelled. Watch for the Confirm action prompt on risky actions."
+        )
     if "429" in lower or "rate_limit_exceeded" in lower:
         return (
-            "Groq free tier limit reached (8,000 tokens/min for Qwen 3.8 27B). "
-            "DeskDive Live HUD sends full-screen captures each turn. Wait ~15s, ask single screen "
-            "questions in ATLAS Assistant (auto-compressed), or use Gemini / DeepSeek / local Ollama."
+            "Rate limit reached (HTTP 429). Wait ~15s before retrying, or switch providers in AI Models."
         )
     if "rejected desktop tool call" in lower or "invalid model response" in lower:
-        return (
-            "Live HUD AI formatted a desktop click invalidly. Try phrasing the target clearly or use ATLAS Assistant voice/chat ('Click <button>') for grounded clicks."
-        )
-    return raw.strip()
+        detail = cleaned
+        for marker in ("Rejected desktop tool call", "Invalid model response"):
+            idx = cleaned.find(marker)
+            if idx != -1:
+                detail = cleaned[idx:].strip()
+                break
+        if len(detail) > 220:
+            detail = detail[:217] + "..."
+        return f"Live HUD rejected a tool call: {detail}"
+    return cleaned
 
 
 def _drain_deskdive_output(proc: subprocess.Popen) -> None:
@@ -353,6 +366,10 @@ def _drain_deskdive_output(proc: subprocess.Popen) -> None:
                         "audio unavailable",
                         "rejected desktop tool call",
                         "invalid model response",
+                        "paused after three",
+                        "unsuccessful verifications",
+                        "confirmation expired",
+                        "action was cancelled",
                         "runtime.lock",
                         "another acting deskdive",
                         "error:",
@@ -574,6 +591,7 @@ def launch_deskdive_interactive() -> Dict[str, Any]:
     return {
         "ok": True,
         "pid": _ACTIVE_PROC.pid,
+        "hud_active": True,
         "voice_enabled": speech_mode != "disabled",
         "speech_profile": speech_mode,
         "brain": chosen_brain,
