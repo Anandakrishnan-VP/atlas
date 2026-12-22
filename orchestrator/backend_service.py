@@ -165,7 +165,13 @@ class AtlasBackendHandler(BaseHTTPRequestHandler):
                     "briefing": brief,
                     "notifications": notifs,
                     "unread_notifications": unread,
-                    "telegram": {"enabled": settings.get("telegram_enabled", False), "status": telegram_bridge.status_message},
+                    "telegram": {
+                        "enabled": settings.get("telegram_enabled", False),
+                        "status": telegram_bridge.status_message,
+                        "last_error": telegram_bridge.last_error,
+                        "last_update_at": telegram_bridge.last_update_at,
+                        "last_event": telegram_bridge.last_event,
+                    },
                     "deskdive": get_deskdive_status(),
                     "smarthome": {
                         "permitted": bool(perms.get("smarthome_control")),
