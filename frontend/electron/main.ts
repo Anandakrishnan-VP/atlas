@@ -9,12 +9,15 @@ import {
   app,
   BrowserWindow,
   Menu,
+  Notification,
   Tray,
   dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
   nativeTheme,
+  screen,
+  session,
   shell,
 } from "electron";
 import { ChildProcess, spawn } from "child_process";
@@ -23,11 +26,17 @@ import path from "path";
 import fs from "fs";
 
 let mainWindow: BrowserWindow | null = null;
+let miniWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let serverProc: ChildProcess | null = null;
 let activePort = 3000;
 let isQuitting = false;
 let activeShortcutLabel = "Off (Permission required)";
+let notifPollTimer: NodeJS.Timeout | null = null;
+let isPollingNotifs = false;
+let miniPinned = false;
+let miniBusy = false;
+let miniSuppressBlurUntil = 0;
 
 // Clean geometric desktop icon embedded as SVG data URL -> nativeImage
 const TRAY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
@@ -143,9 +152,130 @@ function getTrayIcon(): Electron.NativeImage | string {
   );
 }
 
+function openFullView(viewId?: string): void {
+  if (miniWindow && miniWindow.isVisible()) {
+    miniWindow.hide();
+  }
+  if (!mainWindow) {
+    createWindow();
+  } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  if (viewId) {
+    mainWindow?.webContents.send("navigate-view", viewId);
+  }
+}
+
+function positionMiniWindow(): void {
+  if (!miniWindow) return;
+  const [winW, winH] = miniWindow.getSize();
+  const margin = 12;
+  let anchorX: number | null = null;
+  let anchorY: number | null = null;
+  let workArea = screen.getPrimaryDisplay().workArea;
+
+  if (tray) {
+    try {
+      const tb = tray.getBounds();
+      if (tb && tb.width > 0 && tb.height > 0) {
+        workArea = screen.getDisplayNearestPoint({ x: tb.x, y: tb.y }).workArea;
+        anchorX = Math.round(tb.x + tb.width / 2 - winW / 2);
+        // Place above taskbar when tray is near bottom, below menu bar when tray is near top
+        const trayInUpperHalf = tb.y < workArea.y + workArea.height / 2;
+        anchorY = trayInUpperHalf ? tb.y + tb.height + margin : tb.y - winH - margin;
+      }
+    } catch {
+      // Fallback to bottom-right of primary workArea
+    }
+  }
+
+  let x = anchorX !== null ? anchorX : workArea.x + workArea.width - winW - margin;
+  let y = anchorY !== null ? anchorY : workArea.y + workArea.height - winH - margin;
+  x = Math.max(workArea.x + margin, Math.min(x, workArea.x + workArea.width - winW - margin));
+  y = Math.max(workArea.y + margin, Math.min(y, workArea.y + workArea.height - winH - margin));
+  miniWindow.setPosition(x, y, false);
+}
+
+function createMiniWindow(): void {
+  miniWindow = new BrowserWindow({
+    width: 390,
+    height: 400,
+    minWidth: 340,
+    minHeight: 280,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    title: "Mini ATLAS",
+    icon: getAppWindowIcon(),
+    backgroundColor: "#F6F7F9",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  miniWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+
+  miniWindow.on("blur", () => {
+    setTimeout(() => {
+      if (!miniWindow || isQuitting || miniPinned || miniBusy) return;
+      if (Date.now() < miniSuppressBlurUntil) return;
+      if (!miniWindow.isFocused() && miniWindow.isVisible()) {
+        miniWindow.hide();
+      }
+    }, 120);
+  });
+
+  miniWindow.on("close", (evt) => {
+    if (!isQuitting) {
+      evt.preventDefault();
+      miniWindow?.hide();
+    }
+  });
+
+  miniWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://") || url.startsWith("http://")) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  miniWindow.loadURL(`http://127.0.0.1:${activePort}/mini.html`);
+}
+
+function toggleMiniWindow(): void {
+  miniSuppressBlurUntil = Date.now() + 350;
+  if (!miniWindow) {
+    createMiniWindow();
+    miniWindow?.once("ready-to-show", () => {
+      positionMiniWindow();
+      miniWindow?.show();
+      miniWindow?.focus();
+      miniWindow?.webContents.send("focus-composer");
+    });
+    return;
+  }
+  if (miniWindow.isVisible()) {
+    miniWindow.hide();
+    return;
+  }
+  positionMiniWindow();
+  miniWindow.show();
+  miniWindow.focus();
+  miniWindow.webContents.send("focus-composer");
+}
+
 function createTray(): void {
   tray = new Tray(getTrayIcon());
-  tray.setToolTip("ATLAS — Personal PC Assistant");
+  tray.setToolTip("ATLAS — Click for Mini Assistant");
   nativeTheme.on("updated", () => {
     try {
       tray?.setImage(getTrayIcon());
@@ -155,22 +285,16 @@ function createTray(): void {
   });
   const menu = Menu.buildFromTemplate([
     {
-      label: "Open ATLAS",
-      click: () => {
-        if (!mainWindow) createWindow();
-        else {
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      },
+      label: "Mini ATLAS",
+      click: () => toggleMiniWindow(),
+    },
+    {
+      label: "Open Full View",
+      click: () => openFullView(),
     },
     {
       label: "PC Health & Permissions",
-      click: () => {
-        if (!mainWindow) createWindow();
-        mainWindow?.show();
-        mainWindow?.webContents.send("navigate-view", "pc");
-      },
+      click: () => openFullView("pc"),
     },
     { type: "separator" },
     {
@@ -182,9 +306,11 @@ function createTray(): void {
     },
   ]);
   tray.setContextMenu(menu);
+  tray.on("click", () => {
+    toggleMiniWindow();
+  });
   tray.on("double-click", () => {
-    mainWindow?.show();
-    mainWindow?.focus();
+    openFullView();
   });
 }
 
@@ -228,18 +354,7 @@ function createWindow(): void {
 }
 
 function summonWindow(): void {
-  if (!mainWindow) {
-    createWindow();
-    return;
-  }
-  if (mainWindow.isVisible() && mainWindow.isFocused()) {
-    mainWindow.hide();
-    return;
-  }
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-  mainWindow.webContents.send("focus-composer");
+  toggleMiniWindow();
 }
 
 function getSavedHotkeyState(): { enabled: boolean; combo: string } {
@@ -300,7 +415,68 @@ function applyHotkeyState(enabled: boolean, combo = "Alt+Space"): { enabled: boo
   return { enabled: true, active: registered, shortcut: activeShortcutLabel };
 }
 
+function showNativeNotification(title: string, body: string, viewId = "tasks"): void {
+  try {
+    if (!Notification.isSupported()) return;
+    const notif = new Notification({
+      title: String(title || "ATLAS"),
+      body: String(body || ""),
+      icon: getAppWindowIcon(),
+    });
+    notif.on("click", () => {
+      if (!mainWindow) {
+        createWindow();
+      } else {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      mainWindow?.webContents.send("navigate-view", viewId);
+    });
+    notif.show();
+  } catch {
+    // Ignore transient OS notification errors cleanly
+  }
+}
+
+function startNativeNotificationPoller(): void {
+  if (notifPollTimer) clearInterval(notifPollTimer);
+  const poll = async () => {
+    if (isQuitting || isPollingNotifs) return;
+    isPollingNotifs = true;
+    try {
+      const res = await fetch(`http://127.0.0.1:${activePort}/api/notifications/pending`);
+      if (!res.ok) return;
+      const data: any = await res.json();
+      const pending = Array.isArray(data?.notifications) ? data.notifications : [];
+      if (!pending.length) return;
+      const shownIds: string[] = [];
+      for (const n of pending) {
+        if (!n?.id) continue;
+        showNativeNotification(n.title || "ATLAS Reminder", n.message || "", "tasks");
+        shownIds.push(String(n.id));
+      }
+      if (shownIds.length) {
+        await fetch(`http://127.0.0.1:${activePort}/api/notifications/native-shown`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: shownIds }),
+        });
+      }
+    } catch {
+      // Backend may still be booting or restarting
+    } finally {
+      isPollingNotifs = false;
+    }
+  };
+  poll();
+  notifPollTimer = setInterval(poll, 3000);
+}
+
 // Single-instance desktop app lock
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.atlas.desktop");
+}
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -314,6 +490,14 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    // Allow microphone access cleanly for localhost UI voice input inside Electron
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+      return permission === "media" || permission === "audioCapture" || permission === "microphone";
+    });
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(permission === "media" || permission === "audioCapture" || permission === "microphone");
+    });
+
     // Register native desktop IPC helpers
     ipcMain.handle("atlas:pick-folder", async () => {
       if (!mainWindow) return { canceled: true };
@@ -360,18 +544,53 @@ if (!gotLock) {
       return applyHotkeyState(Boolean(enabled), combo || "Alt+Space");
     });
 
+    ipcMain.handle("atlas:open-full-view", async (_evt, viewId?: string) => {
+      openFullView(viewId);
+      return true;
+    });
+
+    ipcMain.handle("atlas:hide-mini", async () => {
+      miniWindow?.hide();
+      return true;
+    });
+
+    ipcMain.handle("atlas:set-mini-pinned", async (_evt, pinned: boolean) => {
+      miniPinned = Boolean(pinned);
+      return { pinned: miniPinned };
+    });
+
+    ipcMain.handle("atlas:set-mini-busy", async (_evt, busy: boolean) => {
+      miniBusy = Boolean(busy);
+      return { busy: miniBusy };
+    });
+
+    ipcMain.handle("atlas:is-mini-visible", async () => {
+      return Boolean(miniWindow && miniWindow.isVisible());
+    });
+
+    ipcMain.handle("atlas:notify", async (_evt, title: string, body: string, viewId?: string) => {
+      showNativeNotification(title || "ATLAS", body || "", viewId || "assistant");
+      return true;
+    });
+
     activePort = await findAvailablePort(3000);
     startLocalServices(activePort);
     await waitForServer(activePort, 20000);
 
     createTray();
     createWindow();
+    createMiniWindow();
     const initialHotkey = getSavedHotkeyState();
     applyHotkeyState(initialHotkey.enabled, initialHotkey.combo);
+    startNativeNotificationPoller();
   });
 
   app.on("before-quit", () => {
     isQuitting = true;
+    if (notifPollTimer) {
+      clearInterval(notifPollTimer);
+      notifPollTimer = null;
+    }
     globalShortcut.unregisterAll();
     serverProc?.kill();
   });

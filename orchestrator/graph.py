@@ -86,6 +86,13 @@ def _deterministic_tool_choice(state: AgentState) -> Dict[str, Any]:
         q_clean = re.sub(r"\s+(?:on\s+my\s+pc|on\s+pc|in\s+my\s+pc|exists)$", "", m_find.group(1).strip(), flags=re.I).strip()
         return {"name": "search_pc_files", "args": {"query": q_clean}}
 
+    if "stop deskdive" in user_input or "cancel deskdive" in user_input:
+        return {"name": "session_stop", "args": {}}
+    if any(k in user_input for k in ("observe screen", "take screenshot", "take a screenshot", "look at my screen", "what is on my screen", "what's on my screen")):
+        return {"name": "desktop_observe", "args": {}}
+    if any(k in user_input for k in ("using deskdive", "use deskdive", "deskdive ", "automate on screen", "click on screen")):
+        return {"name": "deskdive_run_task", "args": {"prompt": raw_prompt, "text_only": True}}
+
     m_open = re.search(r"^(?:open|launch|start)\s+(.+)$", raw_prompt, re.I)
     if m_open and "youtube" not in user_input and "http" not in user_input:
         return {"name": "open_application", "args": {"app_name": m_open.group(1).strip()}}
@@ -379,14 +386,34 @@ def tool_executor_node(state: AgentState) -> dict:
     outputs = list(state.get("tool_outputs") or [])
 
     if res.get("status") == "success":
-        outputs.append({"name": tool_name, "data": res.get("data", {})})
+        raw_data = res.get("data", {})
+        data_clean = dict(raw_data) if isinstance(raw_data, dict) else raw_data
+        images = []
+        if isinstance(data_clean, dict) and "_images" in data_clean:
+            images = data_clean.pop("_images") or []
+            if images and isinstance(images[0], dict) and images[0].get("data"):
+                mime = images[0].get("mimeType") or "image/png"
+                data_clean["preview_image"] = f"data:{mime};base64,{images[0]['data']}"
+        outputs.append({"name": tool_name, "data": data_clean})
+
+        # Keep raw JSON string passed to LLM lightweight by stripping base64 thumbnail URI
+        llm_data = dict(data_clean) if isinstance(data_clean, dict) else data_clean
+        if isinstance(llm_data, dict):
+            llm_data.pop("preview_image", None)
+        tool_msg: Dict[str, Any] = {
+            "role": "tool",
+            "tool_name": tool_name,
+            "content": json.dumps(llm_data),
+        }
+        if images:
+            tool_msg["images"] = images
+
         updated_state: Dict[str, Any] = {
             "last_error": None,
             "tools_used": used,
             "tool_outputs": outputs,
             "user_approval": None,  # Never carry single approval token to subsequent tools
-            "messages": state["messages"]
-            + [{"role": "tool", "tool_name": tool_name, "content": json.dumps(res.get("data", {}))}],
+            "messages": state["messages"] + [tool_msg],
         }
         if tool_name == "draft_email":
             updated_state["current_draft"] = res["data"]
@@ -508,9 +535,11 @@ def check_result_decision(state: AgentState) -> str:
     retry_count = state.get("retry_count", 0)
 
     if not last_error or last_error.get("status") == "success":
+        tools_used = state.get("tools_used") or []
+        step_cap = 16 if any(t in tools_used for t in ("desktop_observe", "desktop_smart_click", "desktop_act", "overlay_annotate")) else MAX_PLAN_STEPS
         if (
             state.get("plan_mode") == "llm"
-            and (state.get("step_count") or 0) < MAX_PLAN_STEPS
+            and (state.get("step_count") or 0) < step_cap
             and state.get("plan") != ["simple"]
         ):
             return "continue"

@@ -30,10 +30,14 @@ def _ensure_notifications_table() -> None:
                 message TEXT NOT NULL,
                 category TEXT DEFAULT 'reminder',
                 is_read INTEGER DEFAULT 0,
+                native_sent INTEGER DEFAULT 0,
                 created_at TEXT NOT NULL
             )
             """
         )
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(notifications)").fetchall()}
+        if "native_sent" not in cols:
+            conn.execute("ALTER TABLE notifications ADD COLUMN native_sent INTEGER DEFAULT 1")
         conn.commit()
 
 
@@ -43,11 +47,40 @@ def push_notification(title: str, message: str, category: str = "reminder") -> D
     now_iso = datetime.now().isoformat(timespec="seconds")
     with get_conn() as conn:
         conn.execute(
-            "INSERT INTO notifications (id, title, message, category, is_read, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+            "INSERT INTO notifications (id, title, message, category, is_read, native_sent, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)",
             (nid, title, message, category, now_iso),
         )
         conn.commit()
-    return {"id": nid, "title": title, "message": message, "category": category, "is_read": 0, "created_at": now_iso}
+    return {
+        "id": nid,
+        "title": title,
+        "message": message,
+        "category": category,
+        "is_read": 0,
+        "native_sent": 0,
+        "created_at": now_iso,
+    }
+
+
+def list_pending_native_notifications(limit: int = 10) -> List[Dict[str, Any]]:
+    _ensure_notifications_table()
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM notifications WHERE native_sent = 0 ORDER BY created_at ASC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def mark_native_notifications_shown(ids: List[str]) -> None:
+    clean_ids = [str(i).strip() for i in (ids or []) if str(i).strip()]
+    if not clean_ids:
+        return
+    _ensure_notifications_table()
+    placeholders = ",".join("?" for _ in clean_ids)
+    with get_conn() as conn:
+        conn.execute(f"UPDATE notifications SET native_sent = 1 WHERE id IN ({placeholders})", clean_ids)
+        conn.commit()
 
 
 def list_notifications(limit: int = 20) -> List[Dict[str, Any]]:
@@ -62,6 +95,14 @@ def mark_notifications_read() -> None:
     with get_conn() as conn:
         conn.execute("UPDATE notifications SET is_read = 1 WHERE is_read = 0")
         conn.commit()
+
+
+def clear_notifications() -> int:
+    _ensure_notifications_table()
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM notifications")
+        conn.commit()
+        return cur.rowcount
 
 
 class BackgroundScheduler:
@@ -82,8 +123,24 @@ class BackgroundScheduler:
     def stop(self) -> None:
         self._stop_event.set()
 
+    @staticmethod
+    def _next_recurrence_iso(current_iso: str, recurrence: str) -> str:
+        now = datetime.now()
+        try:
+            dt = datetime.fromisoformat(str(current_iso).replace("Z", ""))
+        except Exception:
+            dt = now
+        step_target = dt
+        while step_target <= now:
+            step_target += timedelta(days=1)
+            if recurrence == "weekdays":
+                while step_target.weekday() >= 5:  # 5=Sat, 6=Sun
+                    step_target += timedelta(days=1)
+        return step_target.isoformat(timespec="seconds")
+
     def _check_due_reminders(self) -> None:
         now_iso = datetime.now().isoformat(timespec="seconds")
+        auto_delete_global = bool(load_settings().get("auto_delete_fired_reminders", False))
         with get_conn() as conn:
             due = conn.execute(
                 "SELECT * FROM reminders WHERE status = 'pending' AND remind_at <= ?",
@@ -92,10 +149,20 @@ class BackgroundScheduler:
 
             for row in due:
                 rem = dict(row)
-                conn.execute(
-                    "UPDATE reminders SET status = 'fired', fired_at = ? WHERE id = ?",
-                    (now_iso, rem["id"]),
-                )
+                recurrence = str(rem.get("recurrence") or "none").strip().lower()
+                if recurrence in ("daily", "weekdays"):
+                    next_iso = self._next_recurrence_iso(rem["remind_at"], recurrence)
+                    conn.execute(
+                        "UPDATE reminders SET remind_at = ?, fired_at = ?, status = 'pending' WHERE id = ?",
+                        (next_iso, now_iso, rem["id"]),
+                    )
+                elif rem.get("auto_delete") or auto_delete_global:
+                    conn.execute("DELETE FROM reminders WHERE id = ?", (rem["id"],))
+                else:
+                    conn.execute(
+                        "UPDATE reminders SET status = 'fired', fired_at = ? WHERE id = ?",
+                        (now_iso, rem["id"]),
+                    )
                 conn.commit()
                 push_notification("Reminder Due", rem["message"], "reminder")
                 channel = rem.get("channel", "app")

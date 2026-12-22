@@ -19,7 +19,10 @@
   - Opt-in **Global Summon Hotkey** (`Alt+Space`, `Ctrl+Shift+Space`, or `Ctrl+Shift+A`) and **Launch ATLAS on PC Startup** toggle prompt explicit user permission before registering with the OS.
 - **Main Local AI + On-Demand Cloud API Switcher:**
   - **Main Local AI (Ollama):** Runs completely offline and free on your PC (`qwen2.5:3b`, `llama3.2:3b`, `phi4-mini`, `qwen2.5:7b`, etc.) with automatic RAM/CPU hardware fit guidance and live `%` background download tracking.
-  - **Extra Cloud APIs:** Add optional **Groq**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, or **OpenRouter** API keys and toggle per-message right from the chat composer, backed by 1-shot JSON tool-argument repair and clear offline fallback warnings.
+  - **Extra Cloud APIs:** Add optional **Groq**, **Google Gemini**, **DeepSeek**, **OpenAI**, **Anthropic Claude**, or **OpenRouter** API keys and toggle per-message right from the chat composer, backed by 1-shot JSON tool-argument repair and clear offline fallback warnings.
+- **Full Desktop Screen & Mouse Automation ([DeskDive](https://github.com/lymvista/DeskDive)):**
+  - Opt-in toggle in **Accounts & Tools -> Desktop Screen & Mouse Control (DeskDive)** explains the use case and lets users download & unlock DeskDive's verified `~6 MB` Rust engine (`deskdive mcp` + `deskdive run`).
+  - Once permitted, ATLAS gains full screen capture (`desktop_observe`), pointer/keyboard control (`desktop_act`), on-screen annotations (`overlay_annotate`), and autonomous multi-app workflows (`deskdive_run_task`) with instant physical mouse takeover and `Esc × 2` kill switch.
 - **Granular PC System Permissions, Visual Diagnostics & Safe File Tools:**
   - Controlled in **PC Health & Access**: live CPU/memory/disk/battery gauges, rolling usage timeline, Scoped Approved Folders (selected via native OS folder picker), file search, folder creation, safe file deletion routed to the **OS Recycle Bin / Trash**, application launcher, sandboxed terminal, and **OS Administrator / UAC / sudo prompts**.
   - Destructive actions, outbound emails/calls, and bulk `"all"` smart home off switches always pause at a mandatory **Action Approval Dialog**.
@@ -81,6 +84,8 @@ Generates installers inside `dist-installer/` using the bundled app icon ([atlas
 4. **Try Smart Home Control (Demo or Real Bulb):**
    - **Instant Demo Mode:** Ask `"Turn on bedroom bulb at 60% warm white"` or open the **Smart Home** tab to toggle virtual devices immediately after granting `Smart Home Control` permission.
    - **Real Tuya / Havells Glamax Wi-Fi Bulb:** Pair your bulb in the **Smart Life** app, paste your Tuya IoT keys in **Smart Home -> Connect Smart Life / Tuya Bulb** (or enter its Device ID + LAN IP + Local Key manually), and click **Save Keys & Sync Devices**.
+5. **Try Full Screen & Mouse Control (Optional DeskDive Engine):**
+   - Open **Accounts & Tools -> Desktop Screen & Mouse Control (DeskDive)**, review the use cases, toggle **Allow full DeskDive screen & mouse control** (downloads and SHA-256 verifies the official DeskDive binary automatically), and ask ATLAS to inspect an active window, highlight UI elements, or automate desktop tasks (move your mouse or tap `Esc` twice anytime to stop).
 
 ---
 

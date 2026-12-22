@@ -60,7 +60,29 @@ COMMON_WIN_APPS: Dict[str, List[str]] = {
     "word": ["winword.exe"],
     "excel": ["excel.exe"],
     "powerpoint": ["powerpnt.exe"],
+    "whatsapp": ["whatsapp:"],
+    "outlook": ["olk.exe", "outlook.exe"],
 }
+
+
+def _find_windows_app_path(exe_name: str) -> Optional[str]:
+    """Looks up registered executable paths in Windows App Paths registry."""
+    if platform.system() != "Windows":
+        return None
+    try:
+        import winreg
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            for sub in (rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}",):
+                try:
+                    with winreg.OpenKey(hive, sub) as key:
+                        val, _ = winreg.QueryValueEx(key, None)
+                        if val and Path(str(val).strip('"')).exists():
+                            return str(Path(str(val).strip('"')).resolve())
+                except OSError:
+                    continue
+    except Exception:
+        pass
+    return None
 
 BLOCKED_APPS = {
     "format", "diskpart", "regedit", "reg", "bcdedit", "cipher",
@@ -381,9 +403,9 @@ def resolve_application_target(app_name: str) -> Dict[str, Any]:
         # 1. Known aliases
         if base_token in COMMON_WIN_APPS:
             for cand in COMMON_WIN_APPS[base_token]:
-                if cand.startswith("ms-"):
+                if cand.endswith(":") or cand.startswith("ms-"):
                     return {"ok": True, "display_name": clean, "target": cand, "method": "uri"}
-                found = shutil.which(cand)
+                found = shutil.which(cand) or _find_windows_app_path(cand if cand.lower().endswith(".exe") else f"{cand}.exe")
                 if found:
                     return {"ok": True, "display_name": clean, "target": found, "method": "executable"}
                 # Windows System32 built-ins like notepad/calc/explorer
@@ -391,8 +413,12 @@ def resolve_application_target(app_name: str) -> Dict[str, Any]:
                 if sys32_cand.exists():
                     return {"ok": True, "display_name": clean, "target": str(sys32_cand), "method": "executable"}
 
-        # 2. PATH executable
-        direct = shutil.which(clean) or shutil.which(f"{clean}.exe")
+        # 2. PATH executable or Windows App Paths registry
+        direct = (
+            shutil.which(clean)
+            or shutil.which(f"{clean}.exe")
+            or _find_windows_app_path(clean if clean.lower().endswith(".exe") else f"{clean}.exe")
+        )
         if direct:
             return {"ok": True, "display_name": clean, "target": direct, "method": "executable"}
 

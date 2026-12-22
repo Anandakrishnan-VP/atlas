@@ -38,8 +38,10 @@ function resolvePythonBin(): string {
 
 const PYTHON_BIN = resolvePythonBin();
 let backendProc: ChildProcess | null = null;
+let shuttingDown = false;
 
 function startPythonBackend(): void {
+  if (shuttingDown) return;
   const servicePath = path.join(ROOT_DIR, "orchestrator", "backend_service.py");
   backendProc = spawn(PYTHON_BIN, ["-u", servicePath], {
     cwd: ROOT_DIR,
@@ -57,6 +59,7 @@ function startPythonBackend(): void {
     }
   });
   backendProc.on("close", (code) => {
+    if (shuttingDown) return;
     console.error(`[ATLAS]: Python backend exited (code ${code}). Restarting in 2s...`);
     setTimeout(startPythonBackend, 2000);
   });
@@ -87,63 +90,6 @@ const MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
 };
-
-// Local Offline Piper TTS Synthesis
-function synthesizeLocalPiper(text: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const modelPath = path.join(DATA_DIR, "models", "piper", "en_US-lessac-low.onnx");
-    if (!fs.existsSync(modelPath)) {
-      return reject(new Error("Local Piper voice model not found. Run `npm run setup` to download it."));
-    }
-    const filename = `speech_${Date.now()}.wav`;
-    const audioPath = path.join(AUDIO_DIR, filename);
-    const script = `
-from piper.voice import PiperVoice
-import wave
-v = PiperVoice.load(${JSON.stringify(modelPath)})
-chunks = list(v.synthesize(${JSON.stringify(text)}))
-if chunks:
-    c = chunks[0]
-    total_bytes = b"".join(chunk.audio_int16_bytes for chunk in chunks)
-    with wave.open(${JSON.stringify(audioPath)}, 'wb') as f:
-        f.setnchannels(c.sample_channels)
-        f.setsampwidth(c.sample_width)
-        f.setframerate(c.sample_rate)
-        f.writeframes(total_bytes)
-print("OK")
-`;
-    const proc = spawn(PYTHON_BIN, ["-c", script], { cwd: ROOT_DIR, env: process.env });
-    let stderr = "";
-    proc.stderr.on("data", (d) => (stderr += d.toString()));
-    proc.on("close", (code) => {
-      if (code === 0) resolve(`/audio/${filename}`);
-      else reject(new Error(stderr || "Piper TTS synthesis failed"));
-    });
-  });
-}
-
-// Local Offline Faster-Whisper STT Transcription
-function transcribeAudioFile(filePath: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const script = `
-from faster_whisper import WhisperModel
-import sys
-model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
-segments, _ = model.transcribe(${JSON.stringify(filePath)}, beam_size=1)
-text = " ".join(s.text.strip() for s in segments).strip()
-print(text)
-`;
-    const proc = spawn(PYTHON_BIN, ["-c", script], { cwd: ROOT_DIR, env: process.env });
-    let stdout = "";
-    let stderr = "";
-    proc.stdout.on("data", (d) => (stdout += d.toString()));
-    proc.stderr.on("data", (d) => (stderr += d.toString()));
-    proc.on("close", (code) => {
-      if (code === 0) resolve(stdout.trim());
-      else reject(new Error(stderr || "STT failed"));
-    });
-  });
-}
 
 async function readJsonBody(req: http.IncomingMessage): Promise<any> {
   const chunks: Buffer[] = [];
@@ -190,37 +136,29 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
-  // 1. Voice TTS (Piper Offline or ElevenLabs if user saved key)
+  // 1. Voice TTS (forwarded to warm Piper engine in Python backend)
   if (req.method === "POST" && pathname === "/api/tts") {
-    try {
-      const payload = await readJsonBody(req);
-      const text = String(payload.text || "ATLAS is online.").slice(0, 600);
-      const audioUrl = await synthesizeLocalPiper(text);
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ audio_url: audioUrl, engine: "piper-local" }));
-    } catch (err: any) {
-      res.writeHead(500, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: err?.message || "TTS failed" }));
-    }
+    await proxyToBackend(req, res, "/tts");
     return;
   }
 
-  // 2. Voice STT Upload (Offline Faster-Whisper fallback for non-WebSpeech browsers)
+  // 2. Voice STT Upload (forwarded raw audio to warm Faster-Whisper in Python backend)
   if (req.method === "POST" && pathname === "/api/stt") {
     try {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
-      const tmpAudio = path.join(AUDIO_DIR, `mic_${Date.now()}.webm`);
-      fs.writeFileSync(tmpAudio, Buffer.concat(chunks));
-      const transcript = await transcribeAudioFile(tmpAudio);
-      try {
-        fs.unlinkSync(tmpAudio);
-      } catch {}
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ text: transcript }));
+      const rawAudio = Buffer.concat(chunks);
+      const upstream = await fetch(`${BACKEND_BASE}/stt`, {
+        method: "POST",
+        headers: { "Content-Type": String(req.headers["content-type"] || "audio/webm") },
+        body: rawAudio,
+      });
+      const text = await upstream.text();
+      res.writeHead(upstream.status, { "Content-Type": "application/json" });
+      res.end(text);
     } catch (err: any) {
-      res.writeHead(500, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: err?.message || "STT failed" }));
+      res.writeHead(502, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: `STT unavailable: ${err?.message || err}` }));
     }
     return;
   }
@@ -273,10 +211,12 @@ async function boot() {
 }
 
 process.on("SIGINT", () => {
+  shuttingDown = true;
   backendProc?.kill();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
+  shuttingDown = true;
   backendProc?.kill();
   process.exit(0);
 });

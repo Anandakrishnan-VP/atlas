@@ -243,8 +243,17 @@
             </div>
 
             <div class="panel panel-pad">
-              <div class="panel-head"><h2>Reminders</h2></div>
-              <form class="row-form" onsubmit="createReminder(event)">
+              <div class="panel-head">
+                <h2>Reminders</h2>
+                <div class="btn-group" style="align-items:center;">
+                  <label class="checkbox-pill" style="padding:4px 10px;font-size:12px;" title="Automatically delete every reminder as soon as it fires">
+                    <input type="checkbox" id="pref-auto-delete-reminders" onchange="toggleAutoDeleteReminders(this.checked)">
+                    <span>Auto-remove after firing</span>
+                  </label>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-fired-rems" style="display:none;" onclick="clearFiredReminders()">Clear fired</button>
+                </div>
+              </div>
+              <form class="row-form" onsubmit="createReminder(event)" style="flex-wrap:wrap;">
                 <input type="text" id="new-rem-msg" placeholder="Remind me to..." required>
                 <input type="text" id="new-rem-time" value="in 15 minutes" style="width:130px;">
                 <select id="new-rem-channel" style="width:110px;">
@@ -252,6 +261,15 @@
                   <option value="telegram">Telegram</option>
                   <option value="call">Phone Call</option>
                 </select>
+                <select id="new-rem-recurrence" style="width:105px;" title="Repeat cadence">
+                  <option value="none">Once</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekdays">Weekdays</option>
+                </select>
+                <label class="checkbox-pill" style="padding:5px 10px;font-size:12px;" title="Remove just this reminder after it fires">
+                  <input type="checkbox" id="new-rem-auto-delete">
+                  <span>Remove after firing</span>
+                </label>
                 <button type="submit" class="btn btn-primary btn-sm">Schedule</button>
               </form>
               <div class="clean-list" id="reminders-full-list"></div>
@@ -376,6 +394,17 @@
                   <span class="slider"></span>
                 </label>
               </div>
+
+              <div class="perm-row">
+                <div>
+                  <div class="perm-title">Desktop Screen &amp; Mouse Automation (DeskDive) <span class="tag warn">Full Screen Control</span></div>
+                  <div class="muted">Let ATLAS observe open windows and click/type across desktop apps using the open-source DeskDive engine (move mouse or press Esc twice to stop anytime).</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="perm-deskdive" onchange="handlePermissionSwitch('desktop_vision_control', this)">
+                  <span class="slider"></span>
+                </label>
+              </div>
             </div>
 
             <div id="admin-feedback" class="feedback-line"></div>
@@ -463,6 +492,7 @@
                     <select id="select-extra-provider" onchange="onExtraProviderChange()">
                       <option value="groq">Groq (Fastest, Free Tier Available)</option>
                       <option value="gemini">Google Gemini</option>
+                      <option value="deepseek">DeepSeek (Low-Cost Desktop AI)</option>
                       <option value="openai">OpenAI (GPT-4o)</option>
                       <option value="anthropic">Anthropic (Claude)</option>
                       <option value="openrouter">OpenRouter (Custom / Many Models)</option>
@@ -595,6 +625,65 @@
           <div class="panel panel-pad">
             <div class="panel-head">
               <div>
+                <h2>Desktop Screen &amp; Mouse Control (DeskDive)</h2>
+                <p class="muted">Unlock full screen vision, millisecond local clicks, and multi-app automation powered by open-source DeskDive (<code>MIT / Apache-2.0</code>).</p>
+              </div>
+              <span class="tag" id="deskdive-status-tag">Checking...</span>
+            </div>
+            <div class="subpanel" style="margin-bottom:12px;">
+              <strong>What enabling DeskDive allows:</strong>
+              <p class="muted" style="margin-top:4px;">
+                Once enabled, ATLAS can see open desktop windows, summarize on-screen errors, click and type across native software (browsers, Excel, docs, forms), draw visual screen highlights, and run autonomous multi-step screen or live voice/screen sessions using your configured Vision/Chat model (Groq, DeepSeek, Gemini, OpenAI, Claude, or Ollama).
+              </p>
+              <p class="muted" style="margin-top:6px;">
+                <strong>How to use:</strong> Ask ATLAS in <strong>Assistant</strong> (chat or Mic) or click <strong>Launch Live HUD Session</strong> for real-time voice + screen streaming powered natively by DeskDive v0.4.2 (Gemini Live + <code>gemini-3.1-flash-lite</code> precision click grounding when a Gemini key is saved).
+              </p>
+            </div>
+            <div class="btn-group" style="align-items:center;">
+              <label class="checkbox-pill">
+                <input type="checkbox" id="conn-perm-deskdive" onchange="handlePermissionSwitch('desktop_vision_control', this)">
+                <span>Allow full DeskDive screen &amp; mouse control</span>
+              </label>
+              <label class="checkbox-pill">
+                <input type="checkbox" id="pref-deskdive-hud" checked onchange="toggleDeskDiveHud(this.checked)">
+                <span>Show DeskDive overlay in Assistant/MCP mode (Live HUD keeps Confirm pill)</span>
+              </label>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-deskdive-install" onclick="installDeskDiveEngine()">Install DeskDive Engine (~6 MB)</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="checkDeskDiveDoctor()">Check Readiness</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="launchDeskDiveInteractive()">Launch Live HUD Session</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="stopDeskDiveSession()">Emergency Stop</button>
+            </div>
+            <div id="deskdive-hud-bar" style="display:none;gap:8px;margin-top:10px;align-items:center;">
+              <input type="text" id="deskdive-hud-input" placeholder="Send a command to the active DeskDive HUD pill..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendDeskDiveCommand();}">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="sendDeskDiveCommand()">Send to HUD</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="sendDeskDiveCommand('/resume')">Resume Voice</button>
+            </div>
+            <div id="deskdive-feedback" class="feedback-line"></div>
+            <details id="deskdive-logs-panel" style="margin-top:12px;" ontoggle="if(this.open) loadDeskDiveLogs()">
+              <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--text-secondary);">DeskDive Logs &amp; Action History</summary>
+              <div class="subpanel" style="margin-top:8px;">
+                <div class="btn-group" style="justify-content:space-between;margin-bottom:8px;">
+                  <label class="checkbox-pill" style="padding:4px 10px;font-size:12px;" title="Adds --dev redacted debug tracing on the next Live HUD launch">
+                    <input type="checkbox" id="pref-deskdive-verbose" onchange="toggleDeskDiveVerbose(this.checked)">
+                    <span>Verbose debug (<code>--dev</code>)</span>
+                  </label>
+                  <div class="btn-group">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="loadDeskDiveLogs()">Refresh</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyDeskDiveLogs()">Copy</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="clearDeskDiveLogs()">Clear</button>
+                  </div>
+                </div>
+                <div class="label" style="margin-bottom:4px;">Live Output &amp; Errors (<code>data/deskdive.log</code>)</div>
+                <pre id="deskdive-log-output" style="max-height:190px;overflow:auto;background:var(--bg-muted);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;font-family:var(--font-mono);font-size:11.5px;white-space:pre-wrap;word-break:break-word;margin-bottom:10px;">Click Refresh to load DeskDive logs.</pre>
+                <div class="label" style="margin-bottom:4px;">Recent Actions (<code>deskdive history --json</code>)</div>
+                <div id="deskdive-history-list" class="clean-list" style="max-height:220px;overflow:auto;"></div>
+              </div>
+            </details>
+          </div>
+
+          <div class="panel panel-pad">
+            <div class="panel-head">
+              <div>
                 <h2>Tool Integrations (MCP Plugins)</h2>
                 <p class="muted">Turn built-in capabilities on or off, or attach custom third-party tool plugins.</p>
               </div>
@@ -644,13 +733,13 @@
       <!-- VIEW 7: SMART HOME (TUYA / HAVELLS / WIFI BULBS & FANS) -->
       <section class="view" id="view-smarthome">
         <div class="stack">
-          <div class="banner" id="sh-perm-banner" style="display:none;">
-            <div>
+          <div class="notice-bar" id="sh-perm-banner" style="display:none;flex-wrap:wrap;">
+            <div style="flex:1;min-width:240px;">
               <strong>Smart Home permission is currently off.</strong>
-              <span class="muted">Enable access so ATLAS can control your bulbs, fans, and plugs from voice, chat, or cards below.</span>
+              <span class="notice-desc">Enable access so ATLAS can control your bulbs, fans, and plugs from voice, chat, or cards below.</span>
             </div>
-            <div class="banner-actions">
-              <button class="btn btn-primary btn-sm" onclick="promptEnableSmartHome()">Allow Smart Home Control</button>
+            <div class="btn-group" style="flex-shrink:0;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="promptEnableSmartHome()">Allow Smart Home Control</button>
             </div>
           </div>
 

@@ -10,7 +10,7 @@
     "start:headless": "tsx frontend/server.ts",
     "dev": "node scripts/build_electron.mjs && node scripts/launch_desktop.mjs",
     "dist": "node scripts/build_electron.mjs && electron-builder",
-    "test:core": "python orchestrator/_phase0_auth_test.py && python orchestrator/_phase4a_terminal_test.py && python orchestrator/_phase5_gmail_test.py && python orchestrator/_phase6_memory_test.py"
+    "test:core": "python orchestrator/_phase0_auth_test.py && python orchestrator/_phase4a_terminal_test.py && python orchestrator/_phase5_gmail_test.py && python orchestrator/_phase6_memory_test.py && python orchestrator/phase9_robustness_test.py"
   },
   "build": {
     "appId": "com.atlas.desktop",

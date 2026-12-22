@@ -6,9 +6,11 @@ Depends on: httpx, orchestrator/graph.py, orchestrator/config_manager.py
 """
 
 import logging
+import re
 import threading
 import time
 import uuid
+from datetime import datetime
 from typing import Any, Dict, Optional
 import httpx
 
@@ -25,6 +27,16 @@ class TelegramBridge:
         self._offset = 0
         self._pending_gates: Dict[str, Dict[str, Any]] = {}
         self.status_message = "Idle"
+        self.last_error = ""
+        self.last_update_at = ""
+        self.last_event = ""
+
+    @staticmethod
+    def _sanitize_error(exc: Exception) -> str:
+        msg = str(exc or type(exc).__name__)
+        # Never expose Telegram Bot Token URLs in status/API responses
+        msg = re.sub(r"/bot[^/\s'\"?]+", "/bot<REDACTED>", msg)
+        return msg.splitlines()[0][:180]
 
     def start_if_configured(self) -> bool:
         settings = load_settings()
@@ -51,15 +63,23 @@ class TelegramBridge:
             return r.json()
 
     def _handle_text_message(self, token: str, chat_id: str, user_id: str, text: str) -> None:
+        self.last_update_at = datetime.now().isoformat(timespec="seconds")
+        self.last_event = f"Message from chat {chat_id}: {text.strip()[:40]}"
         allowed = get_secret("TELEGRAM_ALLOWED_USER_ID")
         # Auto-pair first user if no allow-ID was manually filled yet
         if not allowed:
-            save_secret("TELEGRAM_ALLOWED_USER_ID", str(chat_id))
+            try:
+                save_secret("TELEGRAM_ALLOWED_USER_ID", str(chat_id))
+            except Exception as exc:
+                self.last_error = f"Could not save chat ID: {self._sanitize_error(exc)}"
+                logger.warning(self.last_error)
             allowed = str(chat_id)
         if str(chat_id) != str(allowed) and str(user_id) != str(allowed):
+            self.last_event = f"Ignored message from unauthorized chat {chat_id}"
             return
 
-        if text.strip() in ("/start", "/help"):
+        cmd = text.strip().lower().split("@", 1)[0]
+        if cmd in ("/start", "/help", "start", "help"):
             self._api(token, "sendMessage", {
                 "chat_id": chat_id,
                 "text": (
@@ -68,6 +88,7 @@ class TelegramBridge:
                     "Irreversible actions will ask your approval right here."
                 ),
             })
+            self.last_error = ""
             return
 
         res = run_agent(text)
@@ -139,7 +160,10 @@ class TelegramBridge:
                     elif "callback_query" in upd:
                         self._handle_callback(token, upd["callback_query"])
             except Exception as exc:
-                self.status_message = f"Retrying ({exc})"
+                safe_err = self._sanitize_error(exc)
+                self.last_error = safe_err
+                self.status_message = f"Retrying ({safe_err})"
+                logger.warning(f"Telegram poll error: {safe_err}")
                 time.sleep(4)
             else:
                 self.status_message = "Polling active"

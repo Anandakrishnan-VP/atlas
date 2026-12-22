@@ -91,8 +91,20 @@
     "risk": "reversible",
     "timeout_ms": 5000
   },
+  "snooze_reminder": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
   "list_reminders": {
     "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "delete_reminder": {
+    "risk": "irreversible",
+    "timeout_ms": 5000
+  },
+  "clear_fired_reminders": {
+    "risk": "irreversible",
     "timeout_ms": 5000
   },
   "save_note": {
@@ -142,5 +154,41 @@
   "control_smart_switch": {
     "risk": "reversible",
     "timeout_ms": 8000
+  },
+  "deskdive_run_task": {
+    "risk": "reversible",
+    "timeout_ms": 120000
+  },
+  "deskdive_doctor": {
+    "risk": "read_only",
+    "timeout_ms": 15000
+  },
+  "desktop_observe": {
+    "risk": "read_only",
+    "timeout_ms": 10000
+  },
+  "desktop_act": {
+    "risk": "reversible",
+    "timeout_ms": 15000
+  },
+  "desktop_smart_click": {
+    "risk": "reversible",
+    "timeout_ms": 20000
+  },
+  "overlay_annotate": {
+    "risk": "read_only",
+    "timeout_ms": 8000
+  },
+  "session_status": {
+    "risk": "read_only",
+    "timeout_ms": 5000
+  },
+  "session_resume": {
+    "risk": "reversible",
+    "timeout_ms": 5000
+  },
+  "session_stop": {
+    "risk": "read_only",
+    "timeout_ms": 5000
   }
 }

@@ -17,6 +17,7 @@ const appState = {
   memHistory: [],
   pcPollTimer: null,
   pullPollTimer: null,
+  seenNotifIds: null,
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -42,6 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }).catch(() => {});
   }
   refreshOverview(true);
+  loadSharedChatHistory();
   setInterval(() => refreshOverview(false), 12000);
 });
 
@@ -81,6 +83,7 @@ function switchView(viewId) {
     appState.pcPollTimer = setInterval(loadPcView, 2500);
   }
   if (viewId === "smarthome") loadSmartHomeView();
+  if (viewId === "assistant") loadSharedChatHistory();
   if (viewId === "models") loadModelsView();
   if (viewId === "connections") loadConnectionsView();
   if (viewId === "memory") loadMemoryView();
@@ -130,10 +133,10 @@ async function refreshOverview(isInitial = false) {
       railLabel.innerText = "Setup AI model";
     }
 
-    const permCount = ["system_metrics", "filesystem_read", "filesystem_write", "filesystem_delete", "app_launch", "admin_elevation", "global_hotkey", "smarthome_control"].filter((k) => perms[k]).length;
+    const permCount = ["system_metrics", "filesystem_read", "filesystem_write", "filesystem_delete", "app_launch", "admin_elevation", "global_hotkey", "smarthome_control", "desktop_vision_control"].filter((k) => perms[k]).length;
     document.getElementById("rail-perm-summary").innerText = data.is_elevated
       ? "Administrator mode active"
-      : `PC Permissions: ${permCount}/8 enabled`;
+      : `PC Permissions: ${permCount}/9 enabled`;
 
     const shortcutPill = document.getElementById("desktop-shortcut-pill");
     if (shortcutPill) {
@@ -194,6 +197,35 @@ async function refreshOverview(isInitial = false) {
       ? notifs.slice(0, 4).map((n) => `<div class="row-item"><span>${escapeHtml(n.message)}</span></div>`).join("")
       : `<div class="muted">No recent alerts.</div>`;
 
+    const autoDelEl = document.getElementById("pref-auto-delete-reminders");
+    if (autoDelEl) {
+      autoDelEl.checked = Boolean(settings.auto_delete_fired_reminders);
+    }
+
+    // Track new notifications to refresh the Reminders list and fire browser notifications in headless mode
+    const notifIds = new Set(notifs.map((n) => n.id).filter(Boolean));
+    let hasNewNotif = false;
+    if (appState.seenNotifIds === null) {
+      appState.seenNotifIds = notifIds;
+    } else {
+      for (const n of notifs) {
+        if (n.id && !appState.seenNotifIds.has(n.id)) {
+          appState.seenNotifIds.add(n.id);
+          hasNewNotif = true;
+          if (!window.atlasDesktop?.isDesktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
+            try {
+              new Notification(n.title || "ATLAS Reminder", { body: n.message || "" });
+            } catch {
+              // Ignore browser notification errors cleanly
+            }
+          }
+        }
+      }
+      if (hasNewNotif && document.getElementById("view-tasks")?.classList.contains("active")) {
+        loadTasksView();
+      }
+    }
+
     // Mini Computer Visual Summary in Sidebar
     const pcVis = document.getElementById("glance-pc-visual");
     if (pcVis) {
@@ -227,7 +259,12 @@ function dismissNotice() {
 }
 
 async function clearUnreadAlerts() {
-  await fetch("/api/notifications/read", { method: "POST", body: "{}" });
+  await fetch("/api/notifications/clear", { method: "POST", body: "{}" });
+  appState.seenNotifIds = new Set();
+  const alertsEl = document.getElementById("glance-alerts");
+  if (alertsEl) alertsEl.innerHTML = `<div class="muted">No recent alerts.</div>`;
+  const badge = document.getElementById("nav-badge-notif");
+  if (badge) badge.style.display = "none";
   refreshOverview(false);
 }
 
@@ -465,8 +502,18 @@ function formatReply(raw) {
           if (!obj.tasks.length) return "You have no pending tasks.";
           return obj.tasks.map((t) => `&bull; ${escapeHtml(t.title)} (${escapeHtml(t.priority)})`).join("<br>");
         }
+        if (obj.remind_at && obj.snoozed_minutes) {
+          return `Reminder snoozed ${obj.snoozed_minutes} min: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)}).`;
+        }
         if (obj.remind_at) {
-          return `Reminder scheduled: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)}).`;
+          const recTxt = obj.recurrence && obj.recurrence !== "none" ? ` &bull; ${escapeHtml(obj.recurrence)}` : "";
+          return `Reminder scheduled: <strong>${escapeHtml(obj.message)}</strong> (${escapeHtml(obj.remind_at)})${recTxt}${obj.auto_delete ? " &bull; auto-removes after firing" : ""}.`;
+        }
+        if (obj.reminder_id && obj.status === "deleted") {
+          return `Reminder removed: <strong>${escapeHtml(obj.message || obj.reminder_id)}</strong>.`;
+        }
+        if (typeof obj.deleted_count === "number" && obj.status === "cleared") {
+          return `Cleared <strong>${obj.deleted_count}</strong> fired reminder(s).`;
         }
       }
     } catch {
@@ -493,15 +540,46 @@ function appendMessage(role, html, label = null, durationMs = null) {
   return div;
 }
 
-function resetConversation() {
+async function loadSharedChatHistory() {
+  try {
+    const res = await fetch("/api/chat/history?limit=40");
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const feed = document.getElementById("chat-feed");
+    if (!feed || !msgs.length) return;
+    // Skip re-render if unchanged and already populated
+    const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ""}`;
+    if (feed.dataset.historySig === sig) return;
+    feed.dataset.historySig = sig;
+    appState.history = msgs.map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+    feed.innerHTML = "";
+    for (const m of msgs) {
+      if (m.role === "user") {
+        appendMessage("user", escapeHtml(m.content));
+      } else {
+        appendMessage("assistant", formatReply(m.content), m.label || null, m.duration_ms || null);
+      }
+    }
+  } catch {
+    // Ignore transient startup errors
+  }
+}
+
+async function resetConversation() {
   appState.history = [];
   appState.pendingToolCall = null;
-  document.getElementById("chat-feed").innerHTML = `
-    <div class="message assistant">
-      <div class="message-sender">ATLAS</div>
-      <div class="message-content">Started a new conversation. How can I help?</div>
-    </div>
-  `;
+  await fetch("/api/chat/history/clear", { method: "POST", body: "{}" }).catch(() => {});
+  const feed = document.getElementById("chat-feed");
+  if (feed) {
+    feed.dataset.historySig = "0:";
+    feed.innerHTML = `
+      <div class="message assistant">
+        <div class="message-sender">ATLAS</div>
+        <div class="message-content">Started a new conversation. How can I help?</div>
+      </div>
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -512,52 +590,107 @@ let speechRec = null;
 let mediaRecorder = null;
 let audioChunks = [];
 
+function _resetMicUi(btn, inputEl, origPlaceholder) {
+  isRecording = false;
+  if (btn) btn.classList.remove("recording");
+  if (inputEl && origPlaceholder) inputEl.placeholder = origPlaceholder;
+}
+
+function _startRecorderCapture(btn, inputEl, origPlaceholder) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    appendMessage("alert", "Microphone API is unavailable in this window.");
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    isRecording = true;
+    btn.classList.add("recording");
+    if (inputEl) inputEl.placeholder = "Listening... click mic to stop & transcribe";
+    audioChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) audioChunks.push(e.data);
+    };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      _resetMicUi(btn, inputEl, origPlaceholder);
+      if (inputEl) inputEl.placeholder = "Transcribing audio...";
+      try {
+        const mimeType = mediaRecorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mimeType });
+        const res = await fetch("/api/stt", { method: "POST", body: blob });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          appendMessage("alert", `Voice transcription failed: ${data.error || res.statusText}`);
+          return;
+        }
+        if (data.text && data.text.trim()) {
+          if (inputEl) inputEl.value = data.text.trim();
+          handleSendMessage(new Event("submit"));
+        } else {
+          appendMessage("alert", "Didn't catch any speech — click the mic button, speak clearly, then click again.");
+        }
+      } catch (err) {
+        appendMessage("alert", `Voice transcription error: ${err?.message || err}`);
+      } finally {
+        if (inputEl && origPlaceholder) inputEl.placeholder = origPlaceholder;
+      }
+    };
+    mediaRecorder.start();
+  }).catch((err) => {
+    _resetMicUi(btn, inputEl, origPlaceholder);
+    appendMessage("alert", `Microphone permission denied or unavailable (${err?.message || err}).`);
+  });
+}
+
 function toggleMicCapture() {
   const btn = document.getElementById("mic-btn");
+  const inputEl = document.getElementById("chat-input");
+  const origPlaceholder = inputEl?.dataset.origPlaceholder || inputEl?.placeholder || "Write a message or task for ATLAS...";
+  if (inputEl && !inputEl.dataset.origPlaceholder) inputEl.dataset.origPlaceholder = origPlaceholder;
+
   if (isRecording) {
-    isRecording = false;
-    btn.classList.remove("recording");
-    if (speechRec) speechRec.stop();
-    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    if (speechRec) {
+      try { speechRec.stop(); } catch {}
+    }
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+    } else {
+      _resetMicUi(btn, inputEl, origPlaceholder);
+    }
     return;
   }
 
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Electron ships webkitSpeechRecognition without Chrome's cloud API keys, so always use MediaRecorder -> local Whisper (/api/stt)
+  const isElectron = Boolean(window.atlasDesktop) || /Electron/i.test(navigator.userAgent);
+  const SpeechRec = !isElectron && (window.SpeechRecognition || window.webkitSpeechRecognition);
   if (SpeechRec) {
     isRecording = true;
     btn.classList.add("recording");
+    if (inputEl) inputEl.placeholder = "Listening... speak now";
     speechRec = new SpeechRec();
     speechRec.lang = "en-US";
     speechRec.onresult = (evt) => {
-      document.getElementById("chat-input").value = evt.results[0][0].transcript;
+      if (inputEl) inputEl.value = evt.results[0][0].transcript;
       handleSendMessage(new Event("submit"));
     };
+    speechRec.onerror = (evt) => {
+      speechRec = null;
+      _resetMicUi(btn, inputEl, origPlaceholder);
+      if (evt?.error === "network" || evt?.error === "service-not-allowed") {
+        _startRecorderCapture(btn, inputEl, origPlaceholder);
+      } else if (evt?.error !== "aborted") {
+        appendMessage("alert", `Speech error (${evt?.error || "unknown"}).`);
+      }
+    };
     speechRec.onend = () => {
-      isRecording = false;
-      btn.classList.remove("recording");
+      speechRec = null;
+      _resetMicUi(btn, inputEl, origPlaceholder);
     };
     speechRec.start();
     return;
   }
 
-  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-    isRecording = true;
-    btn.classList.add("recording");
-    audioChunks = [];
-    mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-    mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(audioChunks, { type: "audio/webm" });
-      const res = await fetch("/api/stt", { method: "POST", body: blob });
-      const data = await res.json();
-      if (data.text) {
-        document.getElementById("chat-input").value = data.text;
-        handleSendMessage(new Event("submit"));
-      }
-    };
-    mediaRecorder.start();
-  }).catch(() => appendMessage("alert", "Microphone permission denied."));
+  _startRecorderCapture(btn, inputEl, origPlaceholder);
 }
 
 async function toggleVoiceOutput(enabled) {
@@ -608,6 +741,8 @@ async function loadPcView() {
   if (hkPermEl) hkPermEl.checked = Boolean(perms.global_hotkey);
   const shPermEl = document.getElementById("perm-smarthome");
   if (shPermEl) shPermEl.checked = Boolean(perms.smarthome_control);
+  const ddPermEl = document.getElementById("perm-deskdive");
+  if (ddPermEl) ddPermEl.checked = Boolean(perms.desktop_vision_control);
 
   const gates = perms.risk_gates || {};
   const cfEl = document.getElementById("gate-confirm-folder");
@@ -812,7 +947,41 @@ function handlePermissionSwitch(key, checkboxEl) {
     );
     return;
   }
+  if (key === "desktop_vision_control" && nextVal) {
+    openDesktopPermissionPrompt(
+      "Allow Full Desktop Screen & Mouse Control (DeskDive)",
+      "Use case: Lets ATLAS view open windows, click/type across desktop applications, draw screen highlights, and run autonomous screen or live voice/screen sessions via DeskDive.\n\nSafety: Screen capture/AI routing uses your selected model key (or local Ollama). Move your physical mouse or press Esc twice anytime to halt instantly.",
+      async (approved) => {
+        if (!approved) {
+          if (checkboxEl) checkboxEl.checked = false;
+          return;
+        }
+        await updatePermission("desktop_vision_control", true);
+        const p1 = document.getElementById("perm-deskdive");
+        const p2 = document.getElementById("conn-perm-deskdive");
+        if (p1) p1.checked = true;
+        if (p2) p2.checked = true;
+        if (!appState.overview?.deskdive?.installed) {
+          const fb = document.getElementById("deskdive-feedback");
+          if (fb) fb.innerText = "Installing verified DeskDive binary (~6 MB)...";
+          await installDeskDiveEngine();
+        } else if (document.getElementById("view-connections")?.classList.contains("active")) {
+          loadConnectionsView();
+        }
+      }
+    );
+    return;
+  }
   updatePermission(key, nextVal);
+  if (key === "desktop_vision_control") {
+    const p1 = document.getElementById("perm-deskdive");
+    const p2 = document.getElementById("conn-perm-deskdive");
+    if (p1) p1.checked = nextVal;
+    if (p2) p2.checked = nextVal;
+    if (document.getElementById("view-connections")?.classList.contains("active")) {
+      loadConnectionsView();
+    }
+  }
 }
 
 async function onHotkeyComboChange(combo) {
@@ -1034,7 +1203,8 @@ function onExtraProviderChange() {
   const p = document.getElementById("select-extra-provider").value;
   const map = {
     groq: "llama-3.3-70b-versatile",
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
+    deepseek: "deepseek-chat",
     openai: "gpt-4o-mini",
     anthropic: "claude-sonnet-4-5",
     openrouter: "meta-llama/llama-3.3-70b-instruct:free",
@@ -1170,15 +1340,32 @@ async function loadTasksView() {
     `).join("")
     : `<div class="muted">No tasks added yet.</div>`;
 
+  const autoDelEl = document.getElementById("pref-auto-delete-reminders");
+  if (autoDelEl && appState.overview?.settings) {
+    autoDelEl.checked = Boolean(appState.overview.settings.auto_delete_fired_reminders);
+  }
+  const clearFiredBtn = document.getElementById("btn-clear-fired-rems");
+  if (clearFiredBtn) {
+    clearFiredBtn.style.display = rems.some((r) => r.status === "fired") ? "inline-flex" : "none";
+  }
+
   document.getElementById("reminders-full-list").innerHTML = rems.length
-    ? rems.map((r) => `
-      <div class="row-item">
+    ? rems.map((r) => {
+      const recBadge = r.recurrence && r.recurrence !== "none" ? ` • ${escapeHtml(r.recurrence)}` : "";
+      const autoBadge = r.auto_delete ? " • auto-remove" : "";
+      return `
+      <div class="row-item ${r.status === "fired" ? "done" : ""}">
         <div>
           <strong>${escapeHtml(r.message)}</strong>
-          <div class="muted">${escapeHtml(r.remind_at)} • ${escapeHtml(r.channel)} • ${escapeHtml(r.status)}</div>
+          <div class="muted">${escapeHtml(r.remind_at)} • ${escapeHtml(r.channel)} • ${escapeHtml(r.status)}${recBadge}${autoBadge}</div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="snoozeReminder('${escapeHtml(r.id)}', 10)">Snooze 10m</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="deleteReminder('${escapeHtml(r.id)}')">Remove</button>
         </div>
       </div>
-    `).join("")
+    `;
+    }).join("")
     : `<div class="muted">No reminders scheduled.</div>`;
 }
 
@@ -1221,13 +1408,65 @@ async function createReminder(e) {
   const message = document.getElementById("new-rem-msg").value.trim();
   const remind_at = document.getElementById("new-rem-time").value.trim();
   const channel = document.getElementById("new-rem-channel").value;
+  const autoDelChk = document.getElementById("new-rem-auto-delete");
+  const auto_delete = Boolean(autoDelChk?.checked);
+  const recSel = document.getElementById("new-rem-recurrence");
+  const recurrence = recSel ? recSel.value : "none";
+  if (!window.atlasDesktop?.isDesktop && typeof Notification !== "undefined" && Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // Ignore permission prompt cancellation
+    }
+  }
   await fetch("/api/reminders/add", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, remind_at, channel }),
+    body: JSON.stringify({ message, remind_at, channel, auto_delete, recurrence }),
   });
   document.getElementById("new-rem-msg").value = "";
+  if (autoDelChk) autoDelChk.checked = false;
+  if (recSel) recSel.value = "none";
   loadTasksView();
+  refreshOverview(false);
+}
+
+async function snoozeReminder(id, minutes = 10) {
+  await fetch("/api/reminders/snooze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, minutes }),
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function deleteReminder(id) {
+  await fetch("/api/reminders/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function clearFiredReminders() {
+  await fetch("/api/reminders/clear-fired", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  loadTasksView();
+  refreshOverview(false);
+}
+
+async function toggleAutoDeleteReminders(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ auto_delete_fired_reminders: Boolean(enabled) }),
+  });
   refreshOverview(false);
 }
 
@@ -1301,6 +1540,36 @@ async function loadConnectionsView() {
     gBadge.className = "tag";
     gBadge.innerText = ov.gmail?.credentials_configured ? "Ready" : "Not connected";
     btnDisc.style.display = "none";
+  }
+
+  // DeskDive desktop control readiness
+  const dd = ov.deskdive || {};
+  const ddTag = document.getElementById("deskdive-status-tag");
+  const ddPerm = document.getElementById("conn-perm-deskdive");
+  const ddHud = document.getElementById("pref-deskdive-hud");
+  const ddVerbose = document.getElementById("pref-deskdive-verbose");
+  const ddBtn = document.getElementById("btn-deskdive-install");
+  if (ddPerm) ddPerm.checked = Boolean(ov.permissions?.desktop_vision_control);
+  if (ddHud) ddHud.checked = settings.deskdive_hud_enabled !== false;
+  if (ddVerbose) ddVerbose.checked = Boolean(settings.deskdive_verbose_logs);
+  if (ddBtn) ddBtn.innerText = dd.installed ? "Reinstall / Update DeskDive" : "Install DeskDive Engine (~6 MB)";
+  if (ddTag) {
+    if (!dd.installed) {
+      ddTag.className = "tag warn";
+      ddTag.innerText = "Not installed";
+    } else if (!ov.permissions?.desktop_vision_control) {
+      ddTag.className = "tag";
+      ddTag.innerText = "Installed (Permission Off)";
+    } else {
+      ddTag.className = "tag ok";
+      ddTag.innerText = dd.active ? "Running Session" : "Ready (Full Power)";
+    }
+  }
+  const ddHudBar = document.getElementById("deskdive-hud-bar");
+  if (ddHudBar) ddHudBar.style.display = dd.active ? "flex" : "none";
+  const ddFb = document.getElementById("deskdive-feedback");
+  if (ddFb && dd.last_error) {
+    ddFb.innerText = dd.last_error;
   }
 
   document.getElementById("mcp-servers-list").innerHTML = (mcp.servers || []).map((s) => `
@@ -1407,6 +1676,185 @@ async function toggleTelegramService(enabled) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ telegram_enabled: enabled }),
   });
+}
+
+async function toggleDeskDiveHud(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deskdive_hud_enabled: Boolean(enabled) }),
+  });
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = enabled ? "DeskDive HUD pill & Confirm overlay enabled." : "DeskDive headless mode enabled.";
+}
+
+async function installDeskDiveEngine() {
+  const fb = document.getElementById("deskdive-feedback");
+  const btn = document.getElementById("btn-deskdive-install");
+  if (btn) btn.disabled = true;
+  if (fb) fb.innerText = "Downloading & verifying official DeskDive binary (SHA-256)...";
+  try {
+    const res = await fetch("/api/deskdive/install", { method: "POST", body: "{}" });
+    const data = await res.json();
+    if (fb) {
+      fb.innerText = data.ok
+        ? `DeskDive ${data.version || ""} installed (${data.binary_path}). Ready to use!`
+        : `Install failed: ${data.error || "Unknown error"}`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+    await refreshOverview(false);
+    if (document.getElementById("view-connections")?.classList.contains("active")) {
+      loadConnectionsView();
+    }
+  }
+}
+
+async function checkDeskDiveDoctor() {
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "Running DeskDive system readiness check (`deskdive doctor`)...";
+  const res = await fetch("/api/deskdive/doctor", { method: "POST", body: "{}" });
+  const data = await res.json();
+  if (fb) {
+    fb.innerText = data.ok
+      ? `DeskDive ready at ${data.binary_path}.`
+      : (data.error || "DeskDive check reported missing setup/API key.");
+  }
+}
+
+async function launchDeskDiveInteractive() {
+  const fb = document.getElementById("deskdive-feedback");
+  const res = await fetch("/api/deskdive/launch", { method: "POST", body: "{}" });
+  const data = await res.json();
+  const hudBar = document.getElementById("deskdive-hud-bar");
+  if (hudBar && data.ok) hudBar.style.display = "flex";
+  if (fb) {
+    if (data.ok) {
+      if (data.already_running) {
+        fb.innerText = "DeskDive floating HUD is already running. Speak, use the box above, or click the top pill.";
+      } else {
+        const voiceNote = data.voice_enabled
+          ? `live mic (${data.speech_profile || "voice"}) active`
+          : "text mode (add Gemini, Groq, or OpenAI key for voice)";
+        const rateNote = data.rate_limit_risk
+          ? " Groq free tier (8,000 TPM) can hit HTTP 429 on multi-step Live HUD — use ATLAS Assistant for compressed single screen checks."
+          : "";
+        fb.innerText = `DeskDive floating HUD launched silently (${voiceNote}; click top pill or type above; move mouse or tap Esc twice to stop).${rateNote}`;
+      }
+    } else {
+      fb.innerText = data.error || "Could not start DeskDive.";
+    }
+  }
+  if (data.ok && typeof refreshAll === "function") setTimeout(refreshAll, 500);
+}
+
+async function sendDeskDiveCommand(commandText) {
+  const input = document.getElementById("deskdive-hud-input");
+  const fb = document.getElementById("deskdive-feedback");
+  const prompt = (typeof commandText === "string" ? commandText : (input?.value || "")).trim();
+  if (!prompt) return;
+  const res = await fetch("/api/deskdive/command", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt }),
+  });
+  const data = await res.json();
+  if (data.ok && input && typeof commandText !== "string") input.value = "";
+  if (fb) fb.innerText = data.ok ? `Sent to DeskDive HUD: "${prompt}"` : (data.error || "Could not send command.");
+  if (typeof refreshAll === "function") setTimeout(refreshAll, 1500);
+}
+
+async function stopDeskDiveSession() {
+  await fetch("/api/deskdive/stop", { method: "POST", body: "{}" });
+  const hudBar = document.getElementById("deskdive-hud-bar");
+  if (hudBar) hudBar.style.display = "none";
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "DeskDive session stopped.";
+  if (typeof refreshAll === "function") setTimeout(refreshAll, 300);
+  if (document.getElementById("deskdive-logs-panel")?.open) {
+    setTimeout(loadDeskDiveLogs, 350);
+  }
+}
+
+async function toggleDeskDiveVerbose(enabled) {
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deskdive_verbose_logs: Boolean(enabled) }),
+  });
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) {
+    fb.innerText = enabled
+      ? "Verbose --dev tracing enabled for the next Live HUD launch."
+      : "Verbose --dev tracing turned off.";
+  }
+}
+
+async function loadDeskDiveLogs() {
+  const outEl = document.getElementById("deskdive-log-output");
+  const histEl = document.getElementById("deskdive-history-list");
+  if (!outEl || !histEl) return;
+  try {
+    const res = await fetch("/api/deskdive/logs");
+    const data = await res.json();
+    const verbEl = document.getElementById("pref-deskdive-verbose");
+    if (verbEl) verbEl.checked = Boolean(data.verbose_mode);
+
+    const lines = Array.isArray(data.log_lines) ? data.log_lines : [];
+    outEl.innerText = lines.length
+      ? lines.join("\n")
+      : (data.last_error ? data.last_error : "No DeskDive output logged yet.");
+    outEl.scrollTop = outEl.scrollHeight;
+
+    const history = Array.isArray(data.history) ? data.history : [];
+    histEl.innerHTML = history.length
+      ? history.map((turn) => {
+        const ts = turn.timestamp_ms ? new Date(turn.timestamp_ms).toLocaleTimeString() : "";
+        const steps = Array.isArray(turn.steps) ? turn.steps : [];
+        const stepsHtml = steps.length
+          ? steps.map((st) => {
+            const disp = String(st.disposition || "");
+            const tagCls = disp === "verified" || disp === "executed"
+              ? "tag ok"
+              : (disp === "applied_unverified" ? "tag warn" : "tag danger");
+            const pt = Array.isArray(st.descriptor?.point)
+              ? ` (${Number(st.descriptor.point[0]).toFixed(3)}, ${Number(st.descriptor.point[1]).toFixed(3)})`
+              : "";
+            return `<span class="${tagCls}" style="margin-right:4px;">${escapeHtml(st.action || "?")}${escapeHtml(pt)}: ${escapeHtml(disp)}</span>`;
+          }).join("")
+          : `<span class="muted">No tool steps</span>`;
+        return `
+          <div class="row-item" style="align-items:flex-start;">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12px;"><strong>Turn ${escapeHtml(turn.turn_id)}</strong> &bull; ${escapeHtml(ts)} &bull; ${escapeHtml(turn.state || "")} &bull; ${escapeHtml(turn.elapsed_ms || 0)}ms</div>
+              <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${stepsHtml}</div>
+            </div>
+          </div>
+        `;
+      }).join("")
+      : `<div class="muted">No recorded DeskDive turns yet.</div>`;
+  } catch (err) {
+    outEl.innerText = `Could not load DeskDive logs: ${err?.message || err}`;
+  }
+}
+
+async function copyDeskDiveLogs() {
+  const outEl = document.getElementById("deskdive-log-output");
+  const fb = document.getElementById("deskdive-feedback");
+  if (!outEl) return;
+  try {
+    await navigator.clipboard.writeText(outEl.innerText || "");
+    if (fb) fb.innerText = "Copied DeskDive log output to clipboard.";
+  } catch {
+    if (fb) fb.innerText = "Could not copy automatically — select the text inside the log box.";
+  }
+}
+
+async function clearDeskDiveLogs() {
+  await fetch("/api/deskdive/logs/clear", { method: "POST", body: "{}" });
+  loadDeskDiveLogs();
+  const fb = document.getElementById("deskdive-feedback");
+  if (fb) fb.innerText = "Cleared DeskDive log output.";
 }
 
 async function saveRemoteComms() {
@@ -1996,6 +2444,29 @@ function buildChatVisualWidget(resp) {
             </div>
             <span class="tag ${d.is_on ? "ok" : ""}">${d.is_on ? "ON" : "OFF"}</span>
           </div>
+        </div>
+      `);
+    } else if (tname === "desktop_observe") {
+      const imgHtml = d.preview_image
+        ? `<img src="${d.preview_image}" alt="Captured Desktop Frame" style="width:100%; border-radius:6px; border:1px solid var(--border); margin-top:6px;">`
+        : `<div class="muted">${escapeHtml(d.output || "Desktop frame observed.")}</div>`;
+      blocks.push(`
+        <div class="visual-widget">
+          <div class="visual-widget-head">
+            <span>DeskDive Screen Capture</span>
+            <span class="tag ok">DeskDive MCP</span>
+          </div>
+          ${imgHtml}
+        </div>
+      `);
+    } else if (tname === "deskdive_run_task" || tname === "desktop_smart_click" || tname === "desktop_act" || tname === "overlay_annotate" || tname === "session_stop") {
+      blocks.push(`
+        <div class="visual-widget">
+          <div class="visual-widget-head">
+            <span>DeskDive Action Complete</span>
+            <span class="tag ok">${escapeHtml(tname)}</span>
+          </div>
+          <div class="muted">${escapeHtml(d.output || d.goal || JSON.stringify(d))}</div>
         </div>
       `);
     }
